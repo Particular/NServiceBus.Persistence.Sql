@@ -16,6 +16,7 @@ NServiceBus.Persistence.Sql provides NServiceBus persistence using SQL databases
 ## Architecture and design
 
 - [Saga persistence](https://docs.particular.net/persistence/sql/saga) — how the persister stores saga state and handles correlation and concurrency
+- [Aurora tests](aurora-tests.md) — how CI provisions temporary Aurora clusters, and which AWS permission constraints the `AuroraSetup` stack must respect
 
 ## Upstream contracts
 
