@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
 
@@ -105,6 +106,29 @@ public class AsyncTimerTests
         stopInitiated.SetResult(true);
         await stopTask;
         Assert.That(callbackCanceled, Is.True);
+    }
+
+    [Test]
+    public async Task Stop_does_not_report_errors_thrown_by_the_cancelled_callback()
+    {
+        var timer = new AsyncTimer();
+        var errorCallbackInvoked = false;
+        var callbackStarted = new TaskCompletionSource<bool>();
+
+        timer.Start(async (time, token) =>
+        {
+            callbackStarted.SetResult(true);
+            await Task.Delay(Timeout.Infinite, token).ContinueWith(_ => { }, TaskScheduler.Default);
+            throw new Exception("Simulated provider exception that is not an OperationCanceledException");
+        }, TimeSpan.Zero, e =>
+        {
+            errorCallbackInvoked = true;
+        }, Task.Delay);
+
+        await callbackStarted.Task;
+        await timer.Stop();
+
+        Assert.That(errorCallbackInvoked, Is.False);
     }
 
     [Test]
