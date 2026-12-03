@@ -24,6 +24,10 @@ var stack = new AuroraTestInfrastructure(app, stackName, new StackProps
     })
 });
 
+// The aurora-ci CloudFormation execution role can create secrets only with names that start with "aurora_".
+// The first segment of the stack ID's UUID makes the names unique per stack, so a secret left by an earlier stack does not block a deploy.
+var stackIdSuffix = Fn.Select(0, Fn.Split("-", Fn.Select(2, Fn.Split("/", stack.StackId))));
+
 var vpc = new Vpc(stack, "VPC",
     new VpcProps
     {
@@ -50,7 +54,7 @@ var mysqlCluster = new DatabaseCluster(stack, "MySqlCluster", new DatabaseCluste
     {
         Version = AuroraMysqlEngineVersion.VER_3_09_0
     }),
-    Credentials = Credentials.FromGeneratedSecret("aurora_mysql"),
+    Credentials = Credentials.FromGeneratedSecret("aurora_mysql", new CredentialsBaseOptions { SecretName = $"aurora_mysql_{stackIdSuffix}" }),
     Vpc = vpc,
     StorageType = DBClusterStorageType.AURORA,
     Writer = ClusterInstance.Provisioned("Writer", new ProvisionedClusterInstanceProps
@@ -70,7 +74,7 @@ var postgresCluster = new DatabaseCluster(stack, "PostgreSqlCluster", new Databa
     {
         Version = AuroraPostgresEngineVersion.VER_17_4
     }),
-    Credentials = Credentials.FromGeneratedSecret("aurora_postgres"),
+    Credentials = Credentials.FromGeneratedSecret("aurora_postgres", new CredentialsBaseOptions { SecretName = $"aurora_postgres_{stackIdSuffix}" }),
     Vpc = vpc,
     StorageType = DBClusterStorageType.AURORA_IOPT1, // is IO optimized better for tests?
     Writer = ClusterInstance.Provisioned("Writer", new ProvisionedClusterInstanceProps
