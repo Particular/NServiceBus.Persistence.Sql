@@ -109,7 +109,7 @@ cdk destroy --force
 - **Temporary/Test Use Only:**  
   The stack is configured for easy teardown (`RemovalPolicy.DESTROY`) and uses public subnets and open security groups. **Do not use in production.**
 - **Secrets:**  
-  Database credentials are generated and stored in AWS Secrets Manager. The secrets are named `aurora_mysql_<suffix>` and `aurora_postgres_<suffix>`, where `<suffix>` is the first segment of the stack ID's UUID. The `aurora_` prefix is required because the `aurora-ci` CloudFormation execution role can create and delete only secrets whose names start with `aurora_`. The suffix makes the names unique per stack, so secrets left behind by an earlier stack do not block a new deployment. Deleting the stack deletes the secrets without a recovery window.
+  Database credentials are generated and stored in AWS Secrets Manager. The secrets are named `aurora_mysql_secrets-<suffix>` and `aurora_postgres_secrets-<suffix>`, where `<suffix>` is the first segment of the stack ID's UUID. The AWS roles that create and read the secrets allow only these name patterns; see [Aurora tests](../../docs/aurora-tests.md#restricted-cdk-bootstrap). The suffix makes the names unique per stack, so secrets left behind by an earlier stack do not block a new deployment. Deleting the stack deletes the secrets without a recovery window.
 - **Permissions:**  
   The CloudFormation execution role must have permissions to create IAM roles and policies. If you see permission errors, update your IAM policies accordingly.
 

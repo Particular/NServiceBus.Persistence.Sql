@@ -27,11 +27,15 @@ The stack uses a dedicated CDK bootstrap with the qualifier `aurora-ci`. CloudFo
 
 The policy constrains the stack in these ways:
 
-- Secrets Manager secrets must have names that start with `aurora_`. `AuroraSetup` names the secrets `aurora_mysql_<suffix>` and `aurora_postgres_<suffix>`, where `<suffix>` is the first segment of the stack ID's UUID. CloudFormation-generated secret names do not match the policy, and the deploy fails with `AccessDenied` on `secretsmanager:CreateSecret`.
+- Secrets Manager secrets must have names that start with `aurora_`. CloudFormation-generated secret names do not match, and the deploy fails with `AccessDenied` on `secretsmanager:CreateSecret`.
 - IAM roles must have names that start with `AuroraTestInfrastructure-`. The stack creates no IAM roles, but a construct that adds a custom resource, such as a Lambda-backed one, creates a role whose name CloudFormation derives from the stack name.
 - A resource type that the stack does not use yet needs a policy change in the AWS account before the stack can deploy it.
 
-When a change to `AuroraSetup` adds a resource or changes a resource name, check it against the policy, and ask the account owner to update the policy before merging if needed. The IAM policy simulator (`aws iam simulate-principal-policy`) can check one action on one resource ARN for the execution role.
+The role in `AURORA_CI_ROLE`, which the workflow uses to read the credentials, has its own restriction. It can read only secrets whose names match `aurora_mysql_secrets-*` or `aurora_postgres_secrets-*`.
+
+`AuroraSetup` names the secrets `aurora_mysql_secrets-<suffix>` and `aurora_postgres_secrets-<suffix>`, where `<suffix>` is the first segment of the stack ID's UUID. These names satisfy both roles and are unique per stack.
+
+When a change to `AuroraSetup` adds a resource or changes a resource name, check it against both roles, and ask the account owner to update the policies before merging if needed. The IAM policy simulator (`aws iam simulate-principal-policy`) checks one action on one resource ARN for a role.
 
 ## Leftover resources
 
