@@ -118,4 +118,4 @@ cdk destroy --force
 - **Leftover secrets:**  
   A stack that reaches `DELETE_FAILED` or `ROLLBACK_FAILED` can keep some of its clusters and secrets. Check the stack events in the CloudFormation console to find the resource that failed, fix the cause, and run `cdk destroy --force` again. The CI workflow runs `cdk destroy` before each deploy, so it retries the deletion of a stack that an earlier run left behind. A stack deleted with the option to retain resources leaves those resources in the account; delete them manually.
 - **IAM Permission Errors:**  
-  Ensure your CDK/CloudFormation execution role has the necessary IAM permissions (see project documentation or ask your AWS admin).
+  The CloudFormation execution role of the `aurora-ci` bootstrap allows only the actions and resource names the stack needs. See [Aurora tests](../../docs/aurora-tests.md#restricted-cdk-bootstrap) for the constraints, and ask the AWS account owner to update the policy when a change needs more.
