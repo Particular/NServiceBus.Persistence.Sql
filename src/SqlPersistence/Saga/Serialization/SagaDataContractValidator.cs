@@ -106,6 +106,11 @@ static class SagaDataContractValidator
             var current = typeInfo;
             while ((current.Kind is JsonTypeInfoKind.Enumerable or JsonTypeInfoKind.Dictionary) && seen.Add(current.Type))
             {
+                if (current.Kind == JsonTypeInfoKind.Dictionary && TryGetTypeInfo(current.KeyType, out var keyTypeInfo) && IsUnsupportedDictionaryKey(keyTypeInfo))
+                {
+                    Errors.Add(new Exception($"Saga '{sagaType.FullName}' stores new instances with System.Text.Json, but member '{DeclaringTypeName(property)}.{MemberName(property)}' contains a dictionary with keys of the type '{keyTypeInfo.Type.FullName}', which System.Text.Json does not support as dictionary keys. Use a key type that System.Text.Json supports, such as string, a number, Guid, or an enum, or store this saga with Newtonsoft.Json."));
+                }
+
                 if (!TryGetTypeInfo(current.ElementType, out var elementTypeInfo))
                 {
                     return current;
@@ -147,6 +152,12 @@ static class SagaDataContractValidator
                 && !property.PropertyType.IsValueType
                 && (propertyTypeInfo.Kind == JsonTypeInfoKind.Object || propertyTypeInfo.CreateObject != null);
         }
+
+        // Keys are written as property names, which the object, collection and Nullable<T> converters do not support; object keys are written but cannot be read.
+        static bool IsUnsupportedDictionaryKey(JsonTypeInfo keyTypeInfo) =>
+            keyTypeInfo.Kind != JsonTypeInfoKind.None
+            || keyTypeInfo.Type == typeof(object)
+            || Nullable.GetUnderlyingType(keyTypeInfo.Type) != null;
 
         static bool IsAbstractWithoutPolymorphism(JsonTypeInfo typeInfo) =>
             (typeInfo.Type.IsAbstract || typeInfo.Type.IsInterface)

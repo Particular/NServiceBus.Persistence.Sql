@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -201,6 +202,59 @@ public class SagaDataContractValidatorTests
             {
                 "Member 'ObjectValuesSagaData.Values' of the data of saga 'SagaDataContractValidatorTests+ShapeSaga' contains values of the type object. System.Text.Json reads them back as JsonElement values, not as the original types."
             }));
+        }
+    }
+
+    [Test]
+    public void UnsupportedDictionaryKeysAreErrorsOfTheMemberThatHoldsThem([Values] Resolver resolver)
+    {
+        var result = Validate<UnsupportedDictionaryKeysSagaData>(resolver);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Errors.Select(e => e.Message), Is.EquivalentTo(new[]
+            {
+                UnsupportedKey("ByKey", typeof(ShapeKey)),
+                UnsupportedKey("ByStruct", typeof(ShapeStruct)),
+                UnsupportedKey("ByArray", typeof(ImmutableArray<int>)),
+                UnsupportedKey("ByNullable", typeof(int?)),
+                UnsupportedKey("ByObject", typeof(object)),
+                UnsupportedKey("NestedByKey", typeof(ShapeKey))
+            }));
+            Assert.That(result.Warnings, Is.Empty);
+        }
+
+        static string UnsupportedKey(string member, Type keyType) =>
+            $"Saga 'SagaDataContractValidatorTests+ShapeSaga' stores new instances with System.Text.Json, but member 'UnsupportedDictionaryKeysSagaData.{member}' contains a dictionary with keys of the type '{keyType.FullName}', which System.Text.Json does not support as dictionary keys. Use a key type that System.Text.Json supports, such as string, a number, Guid, or an enum, or store this saga with Newtonsoft.Json.";
+    }
+
+    static IEnumerable<TestCaseData> UnsupportedDictionaryKeyValues()
+    {
+        yield return new TestCaseData(new UnsupportedDictionaryKeysSagaData { ByKey = new() { [new ShapeKey("key")] = 1 } }).SetArgDisplayNames("ByKey");
+        yield return new TestCaseData(new UnsupportedDictionaryKeysSagaData { ByStruct = new() { [new ShapeStruct()] = 1 } }).SetArgDisplayNames("ByStruct");
+        yield return new TestCaseData(new UnsupportedDictionaryKeysSagaData { ByArray = new() { [ImmutableArray.Create(1)] = 1 } }).SetArgDisplayNames("ByArray");
+        yield return new TestCaseData(new UnsupportedDictionaryKeysSagaData { ByNullable = new() { [1] = 1 } }).SetArgDisplayNames("ByNullable");
+        yield return new TestCaseData(new UnsupportedDictionaryKeysSagaData { ByObject = new() { ["key"] = 1 } }).SetArgDisplayNames("ByObject");
+        yield return new TestCaseData(new UnsupportedDictionaryKeysSagaData { NestedByKey = [new() { [new ShapeKey("key")] = 1 }] }).SetArgDisplayNames("NestedByKey");
+    }
+
+    [TestCaseSource(nameof(UnsupportedDictionaryKeyValues))]
+    public void UnsupportedDictionaryKeysFailToRoundTrip(UnsupportedDictionaryKeysSagaData sagaData)
+    {
+        var typeInfo = (JsonTypeInfo<UnsupportedDictionaryKeysSagaData>)SourceGeneratedOptions.GetTypeInfo(typeof(UnsupportedDictionaryKeysSagaData));
+
+        Assert.Throws<NotSupportedException>(() => JsonSerializer.Deserialize(JsonSerializer.Serialize(sagaData, typeInfo), typeInfo));
+    }
+
+    [Test]
+    public void SupportedDictionaryKeysHaveNoErrors([Values] Resolver resolver)
+    {
+        var result = Validate<SupportedDictionaryKeysSagaData>(resolver);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Errors, Is.Empty);
+            Assert.That(result.Warnings, Is.Empty);
         }
     }
 

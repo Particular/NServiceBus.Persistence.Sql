@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Text.Json.Serialization;
 using NServiceBus;
 
@@ -177,6 +178,30 @@ public class ObjectValuesSagaData : ContainSagaData
     public Dictionary<string, object> Values { get; set; }
 }
 
+public class UnsupportedDictionaryKeysSagaData : ContainSagaData
+{
+    public Dictionary<ShapeKey, int> ByKey { get; set; }
+    public Dictionary<ShapeStruct, int> ByStruct { get; set; }
+    public Dictionary<ImmutableArray<int>, int> ByArray { get; set; }
+    public Dictionary<int?, int> ByNullable { get; set; }
+#pragma warning disable PS0025
+    public Dictionary<object, int> ByObject { get; set; }
+#pragma warning restore PS0025
+    public List<Dictionary<ShapeKey, int>> NestedByKey { get; set; }
+}
+
+public record ShapeKey(string Name);
+
+public class SupportedDictionaryKeysSagaData : ContainSagaData
+{
+    public Dictionary<Guid, int> ByGuid { get; set; }
+    public Dictionary<ShapeStatus, int> ByStatus { get; set; }
+    public Dictionary<DateOnly, int> ByDate { get; set; }
+    public Dictionary<decimal, int> ByAmount { get; set; }
+    public Dictionary<Uri, int> ByUri { get; set; }
+    public IReadOnlyDictionary<string, Dictionary<long, string>> Nested { get; set; }
+}
+
 public class ConflictingNamesSagaData : ContainSagaData
 {
     public int Total { get; set; }
@@ -263,4 +288,6 @@ public class OutsideSubsetSagaData : ContainSagaData
 [JsonSerializable(typeof(ObjectMemberSagaData))]
 [JsonSerializable(typeof(ObjectValuesSagaData))]
 [JsonSerializable(typeof(TreeSagaData))]
+[JsonSerializable(typeof(UnsupportedDictionaryKeysSagaData))]
+[JsonSerializable(typeof(SupportedDictionaryKeysSagaData))]
 partial class SagaDataShapesJsonContext : JsonSerializerContext;
