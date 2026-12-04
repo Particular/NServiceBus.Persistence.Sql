@@ -137,7 +137,11 @@ partial class SagaPersister
             return null;
         }
         context.Set("NServiceBus.Persistence.Sql.Concurrency", result.Version);
-        context.Set(StoredSagaRow.ContextKey, result.Row);
+        var hasStoredRows = context.TryGet(StoredSagaRows.ContextKey, out StoredSagaRows storedRows);
+        if (hasStoredRows || result.Row.Format == SagaDataFormat.SystemTextJson)
+        {
+            context.Set(StoredSagaRows.ContextKey, new StoredSagaRows(result.Data.Id, result.Row, storedRows));
+        }
         return result.Data;
     }
 }

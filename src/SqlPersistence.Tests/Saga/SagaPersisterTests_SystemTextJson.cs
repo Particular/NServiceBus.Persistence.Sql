@@ -380,6 +380,196 @@ public abstract partial class SagaPersisterTests
     }
 
     [Test]
+    public async Task NewtonsoftRowLoadedBeforeSystemTextJsonRowOfAnotherSagaIsUpdatedAsNewtonsoft()
+    {
+        var endpointName = "StjContextNjFirst";
+        PrepareSystemTextJsonTables(endpointName);
+        var njId = Guid.NewGuid();
+        var stjId = Guid.NewGuid();
+        var newtonsoftForNewInstances = SagaSerializationSettings.Create(null, SagaDataSerializer.Default, new Dictionary<Type, SagaDataSerializer>
+        {
+            [typeof(SystemTextJsonSagas.StjSaga)] = SagaDataSerializer.NewtonsoftJson
+        });
+        var (njPersister, njInfoCache, njDialect) = SetUpSystemTextJsonSagas(endpointName, newtonsoftForNewInstances);
+        await SaveSystemTextJsonSaga(njPersister, njInfoCache, njDialect, NewNewtonsoftReadableSagaData(njId));
+        var (persister, infoCache, dialect) = SetUpSystemTextJsonSagas(endpointName);
+        await SaveSystemTextJsonSaga(persister, infoCache, dialect, NewSystemTextJsonSagaDataOfAnotherOriginator(stjId));
+        var njRowAfterSave = await ReadStoredRow(endpointName, njId);
+
+        using (var connection = dbConnection())
+        using (var storageSession = new StorageSession(new FakeConnectionManager(connection), infoCache, dialect))
+        {
+            await storageSession.Open(null);
+            var context = new ContextBag();
+            var njSagaData = await persister.Get<SystemTextJsonSagas.StjSaga.SagaData>(njId, storageSession, context);
+            _ = await SagaPersister.GetByWhereClause<SystemTextJsonSagas.StjSaga.SagaData>(WhereIdEquals(), storageSession, context, AppendId(dialect, stjId), infoCache);
+            njSagaData.SimpleProperty = "Updated";
+            await persister.Update(njSagaData, storageSession, context);
+            await storageSession.CompleteAsync();
+        }
+        var njRowAfterUpdate = await ReadStoredRow(endpointName, njId);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(njRowAfterUpdate.Concurrency, Is.EqualTo(2));
+            Assert.That(njRowAfterUpdate.Metadata, Is.EqualTo(njRowAfterSave.Metadata));
+            Assert.That(IsSystemTextJsonData(njRowAfterUpdate.Data), Is.False);
+        }
+    }
+
+    [Test]
+    public async Task SystemTextJsonRowLoadedBeforeNewtonsoftRowOfAnotherSagaIsUpdatedAsSystemTextJson()
+    {
+        var endpointName = "StjContextStjFirst";
+        PrepareSystemTextJsonTables(endpointName);
+        var stjId = Guid.NewGuid();
+        var njId = Guid.NewGuid();
+        var newtonsoftForNewInstances = SagaSerializationSettings.Create(null, SagaDataSerializer.Default, new Dictionary<Type, SagaDataSerializer>
+        {
+            [typeof(SystemTextJsonSagas.StjSaga)] = SagaDataSerializer.NewtonsoftJson
+        });
+        var (njPersister, njInfoCache, njDialect) = SetUpSystemTextJsonSagas(endpointName, newtonsoftForNewInstances);
+        await SaveSystemTextJsonSaga(njPersister, njInfoCache, njDialect, NewNewtonsoftReadableSagaData(njId));
+        var (persister, infoCache, dialect) = SetUpSystemTextJsonSagas(endpointName);
+        await SaveSystemTextJsonSaga(persister, infoCache, dialect, NewSystemTextJsonSagaDataOfAnotherOriginator(stjId));
+
+        using (var connection = dbConnection())
+        using (var storageSession = new StorageSession(new FakeConnectionManager(connection), infoCache, dialect))
+        {
+            await storageSession.Open(null);
+            var context = new ContextBag();
+            var stjSagaData = await persister.Get<SystemTextJsonSagas.StjSaga.SagaData>(stjId, storageSession, context);
+            _ = await SagaPersister.GetByWhereClause<SystemTextJsonSagas.StjSaga.SagaData>(WhereIdEquals(), storageSession, context, AppendId(dialect, njId), infoCache);
+            stjSagaData.SimpleProperty = "Updated";
+            await persister.Update(stjSagaData, storageSession, context);
+            await storageSession.CompleteAsync();
+        }
+        var stjRowAfterUpdate = await ReadStoredRow(endpointName, stjId);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(stjRowAfterUpdate.Concurrency, Is.EqualTo(2));
+            Assert.That(DataFormatMarker(stjRowAfterUpdate.Metadata), Is.EqualTo("SystemTextJson:2"));
+            Assert.That(IsSystemTextJsonData(stjRowAfterUpdate.Data), Is.True);
+            Assert.That(MetadataValue(stjRowAfterUpdate.Metadata, "Originator"), Is.EqualTo("anotherOriginator"));
+            Assert.That(MetadataValue(stjRowAfterUpdate.Metadata, "OriginalMessageId"), Is.EqualTo("anotherOriginalMessageId"));
+        }
+    }
+
+    [Test]
+    public async Task SystemTextJsonRowLoadedBeforeSystemTextJsonRowOfAnotherSagaKeepsItsOwnMetadata()
+    {
+        var endpointName = "StjContextTwoStj";
+        PrepareSystemTextJsonTables(endpointName);
+        var firstId = Guid.NewGuid();
+        var secondId = Guid.NewGuid();
+        var (persister, infoCache, dialect) = SetUpSystemTextJsonSagas(endpointName);
+        await SaveSystemTextJsonSaga(persister, infoCache, dialect, NewSystemTextJsonSagaData(firstId));
+        await SaveSystemTextJsonSaga(persister, infoCache, dialect, NewSystemTextJsonSagaDataOfAnotherOriginator(secondId));
+
+        using (var connection = dbConnection())
+        using (var storageSession = new StorageSession(new FakeConnectionManager(connection), infoCache, dialect))
+        {
+            await storageSession.Open(null);
+            var context = new ContextBag();
+            var firstSagaData = await persister.Get<SystemTextJsonSagas.StjSaga.SagaData>(firstId, storageSession, context);
+            _ = await SagaPersister.GetByWhereClause<SystemTextJsonSagas.StjSaga.SagaData>(WhereIdEquals(), storageSession, context, AppendId(dialect, secondId), infoCache);
+            firstSagaData.SimpleProperty = "Updated";
+            await persister.Update(firstSagaData, storageSession, context);
+            await storageSession.CompleteAsync();
+        }
+        var firstRowAfterUpdate = await ReadStoredRow(endpointName, firstId);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(firstRowAfterUpdate.Concurrency, Is.EqualTo(2));
+            Assert.That(DataFormatMarker(firstRowAfterUpdate.Metadata), Is.EqualTo("SystemTextJson:2"));
+            Assert.That(MetadataValue(firstRowAfterUpdate.Metadata, "Originator"), Is.EqualTo("theOriginator"));
+            Assert.That(MetadataValue(firstRowAfterUpdate.Metadata, "OriginalMessageId"), Is.EqualTo("theOriginalMessageId"));
+        }
+    }
+
+    [Test]
+    public async Task UpdateOfSagaNotLoadedInTheContextFailsWhenNewtonsoftJsonIsDisabled()
+    {
+        var endpointName = "StjContextSwitchOff";
+        PrepareSystemTextJsonTables(endpointName);
+        var loadedId = Guid.NewGuid();
+        var updatedId = Guid.NewGuid();
+        var (persister, infoCache, dialect) = SetUpSystemTextJsonSagas(endpointName);
+        await SaveSystemTextJsonSaga(persister, infoCache, dialect, NewSystemTextJsonSagaDataOfAnotherOriginator(loadedId));
+        await SaveSystemTextJsonSaga(persister, infoCache, dialect, NewSystemTextJsonSagaData(updatedId));
+        var updatedSagaData = (await LoadSystemTextJsonSaga(persister, infoCache, dialect, updatedId)).Data;
+        var rowBeforeUpdate = await ReadStoredRow(endpointName, updatedId);
+        Exception exception;
+
+        AppContext.SetSwitch(SagaSerializationSwitches.NewtonsoftJsonSupportedName, false);
+        try
+        {
+            var (switchOffPersister, switchOffInfoCache, switchOffDialect) = SetUpSystemTextJsonSagas(endpointName, SagaSerializationSettings.Create(null, SagaDataSerializer.SystemTextJson, new Dictionary<Type, SagaDataSerializer>()));
+            using (var connection = dbConnection())
+            using (var storageSession = new StorageSession(new FakeConnectionManager(connection), switchOffInfoCache, switchOffDialect))
+            {
+                await storageSession.Open(null);
+                var context = new ContextBag();
+                _ = await switchOffPersister.Get<SystemTextJsonSagas.StjSaga.SagaData>(loadedId, storageSession, context);
+                updatedSagaData.SimpleProperty = "Updated";
+                exception = Assert.ThrowsAsync<Exception>(() => switchOffPersister.Update(updatedSagaData, storageSession, context));
+            }
+        }
+        finally
+        {
+            AppContext.SetSwitch(SagaSerializationSwitches.NewtonsoftJsonSupportedName, true);
+        }
+        var rowAfterUpdate = await ReadStoredRow(endpointName, updatedId);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(exception.Message, Is.EqualTo($"Cannot update saga '{typeof(SystemTextJsonSagas.StjSaga).FullName}' with Id '{updatedId}' because no load in this context read it as a System.Text.Json row, and Newtonsoft.Json saga serialization is disabled by the runtime switch 'NServiceBus.Persistence.Sql.Sagas.NewtonsoftJsonSupported'. Load the saga with the same context before updating it."));
+            Assert.That(rowAfterUpdate, Is.EqualTo(rowBeforeUpdate));
+        }
+    }
+
+    [Test]
+    public async Task SagaReloadedInTheContextIsUpdatedInTheFormatOfTheLaterLoad()
+    {
+        var endpointName = "StjContextReload";
+        PrepareSystemTextJsonTables(endpointName);
+        var id = Guid.NewGuid();
+        var (persister, infoCache, dialect) = SetUpSystemTextJsonSagas(endpointName);
+        await SaveSystemTextJsonSaga(persister, infoCache, dialect, NewNewtonsoftReadableSagaData(id));
+        var context = new ContextBag();
+
+        using (var connection = dbConnection())
+        using (var storageSession = new StorageSession(new FakeConnectionManager(connection), infoCache, dialect))
+        {
+            await storageSession.Open(null);
+            var sagaData = await persister.Get<SystemTextJsonSagas.StjSaga.SagaData>(id, storageSession, context);
+            await storageSession.CompleteAsync();
+            Assert.That(await ExecuteReleasedVersionUpdate(endpointName, sagaData, 1), Is.EqualTo(1));
+        }
+        var rowAfterReleasedUpdate = await ReadStoredRow(endpointName, id);
+
+        using (var connection = dbConnection())
+        using (var storageSession = new StorageSession(new FakeConnectionManager(connection), infoCache, dialect))
+        {
+            await storageSession.Open(null);
+            var sagaData = await persister.Get<SystemTextJsonSagas.StjSaga.SagaData>(id, storageSession, context);
+            sagaData.SimpleProperty = "Updated";
+            await persister.Update(sagaData, storageSession, context);
+            await storageSession.CompleteAsync();
+        }
+        var rowAfterUpdate = await ReadStoredRow(endpointName, id);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(rowAfterUpdate.Concurrency, Is.EqualTo(3));
+            Assert.That(rowAfterUpdate.Metadata, Is.EqualTo(rowAfterReleasedUpdate.Metadata));
+            Assert.That(IsSystemTextJsonData(rowAfterUpdate.Data), Is.False);
+        }
+    }
+
+    [Test]
     public async Task SystemTextJsonUpdateWritesTransitionalCorrelationProperty()
     {
         var endpointName = "StjTransitional";
@@ -580,6 +770,21 @@ public abstract partial class SagaPersisterTests
         Text = NonAsciiText,
         Shape = new SystemTextJsonSagas.Circle { Name = "theCircle", R = 2.5 },
         Items = [1, 2, 3]
+    };
+
+    static SystemTextJsonSagas.StjSaga.SagaData NewSystemTextJsonSagaDataOfAnotherOriginator(Guid id)
+    {
+        var sagaData = NewSystemTextJsonSagaData(id);
+        sagaData.Originator = "anotherOriginator";
+        sagaData.OriginalMessageId = "anotherOriginalMessageId";
+        return sagaData;
+    }
+
+    static ParameterAppender AppendId(SqlDialect dialect, Guid id) => (parameterBuilder, append) =>
+    {
+        var parameter = parameterBuilder();
+        dialect.AddParameter(parameter, "Id", id);
+        append(parameter);
     };
 
     // Released versions read only the Newtonsoft.Json-readable subset, which excludes System.Text.Json polymorphism.
