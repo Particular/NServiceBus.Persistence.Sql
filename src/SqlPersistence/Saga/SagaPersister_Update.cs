@@ -10,7 +10,7 @@ partial class SagaPersister
     public Task Update(IContainSagaData sagaData, ISynchronizedStorageSession session, ContextBag context, CancellationToken cancellationToken = default)
     {
         var concurrency = GetConcurrency(context);
-        var row = context.TryGet(StoredSagaRows.ContextKey, out StoredSagaRows storedRows) ? storedRows.Find(sagaData.Id) : null;
+        var row = context.TryGet(StoredSagaRows.ContextKey, out StoredSagaRows storedRows) ? storedRows.Find(sagaData.GetType(), sagaData.Id) : null;
         if (row is null && !SagaSerializationSwitches.NewtonsoftJsonSupported)
         {
             throw new Exception($"Cannot update saga '{sagaInfoCache.GetInfo(sagaData.GetType()).SagaType.FullName}' with Id '{sagaData.Id}' because no load in this context read it as a System.Text.Json row, and Newtonsoft.Json saga serialization is disabled by the runtime switch '{SagaSerializationSwitches.NewtonsoftJsonSupportedName}'. Load the saga with the same context before updating it.");

@@ -140,7 +140,7 @@ partial class SagaPersister
         var hasStoredRows = context.TryGet(StoredSagaRows.ContextKey, out StoredSagaRows storedRows);
         if (hasStoredRows || result.Row.Format == SagaDataFormat.SystemTextJson)
         {
-            context.Set(StoredSagaRows.ContextKey, new StoredSagaRows(result.Data.Id, result.Row, storedRows));
+            context.Set(StoredSagaRows.ContextKey, new StoredSagaRows(typeof(TSagaData), result.Data.Id, result.Row, storedRows));
         }
         return result.Data;
     }

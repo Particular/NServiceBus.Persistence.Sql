@@ -490,6 +490,71 @@ public abstract partial class SagaPersisterTests
     }
 
     [Test]
+    public async Task NewtonsoftRowLoadedBeforeSystemTextJsonRowOfAnotherSagaTypeWithTheSameIdIsUpdatedAsNewtonsoft()
+    {
+        var endpointName = "StjContextSameIdNjFirst";
+        PrepareSystemTextJsonTables(endpointName);
+        var id = Guid.NewGuid();
+        var (persister, infoCache, dialect) = SetUpSystemTextJsonSagas(endpointName);
+        await SaveSystemTextJsonSaga(persister, infoCache, dialect, NewSystemTextJsonSagaDataOfAnotherOriginator(id));
+        await SaveEndpointDefaultSaga(persister, infoCache, dialect, id);
+        var njRowAfterSave = await ReadStoredRow(endpointName, id, typeof(SystemTextJsonSagas.EndpointDefaultSaga.SagaData));
+
+        using (var connection = dbConnection())
+        using (var storageSession = new StorageSession(new FakeConnectionManager(connection), infoCache, dialect))
+        {
+            await storageSession.Open(null);
+            var context = new ContextBag();
+            var njSagaData = await persister.Get<SystemTextJsonSagas.EndpointDefaultSaga.SagaData>(id, storageSession, context);
+            _ = await persister.Get<SystemTextJsonSagas.StjSaga.SagaData>(id, storageSession, context);
+            njSagaData.SimpleProperty = "Updated";
+            await persister.Update(njSagaData, storageSession, context);
+            await storageSession.CompleteAsync();
+        }
+        var njRowAfterUpdate = await ReadStoredRow(endpointName, id, typeof(SystemTextJsonSagas.EndpointDefaultSaga.SagaData));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(njRowAfterUpdate.Concurrency, Is.EqualTo(2));
+            Assert.That(njRowAfterUpdate.Metadata, Is.EqualTo(njRowAfterSave.Metadata));
+            Assert.That(IsSystemTextJsonData(njRowAfterUpdate.Data), Is.False);
+        }
+    }
+
+    [Test]
+    public async Task SystemTextJsonRowLoadedBeforeNewtonsoftRowOfAnotherSagaTypeWithTheSameIdIsUpdatedAsSystemTextJson()
+    {
+        var endpointName = "StjContextSameIdStjFirst";
+        PrepareSystemTextJsonTables(endpointName);
+        var id = Guid.NewGuid();
+        var (persister, infoCache, dialect) = SetUpSystemTextJsonSagas(endpointName);
+        await SaveSystemTextJsonSaga(persister, infoCache, dialect, NewSystemTextJsonSagaDataOfAnotherOriginator(id));
+        await SaveEndpointDefaultSaga(persister, infoCache, dialect, id);
+
+        using (var connection = dbConnection())
+        using (var storageSession = new StorageSession(new FakeConnectionManager(connection), infoCache, dialect))
+        {
+            await storageSession.Open(null);
+            var context = new ContextBag();
+            var stjSagaData = await persister.Get<SystemTextJsonSagas.StjSaga.SagaData>(id, storageSession, context);
+            _ = await persister.Get<SystemTextJsonSagas.EndpointDefaultSaga.SagaData>(id, storageSession, context);
+            stjSagaData.SimpleProperty = "Updated";
+            await persister.Update(stjSagaData, storageSession, context);
+            await storageSession.CompleteAsync();
+        }
+        var stjRowAfterUpdate = await ReadStoredRow(endpointName, id);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(stjRowAfterUpdate.Concurrency, Is.EqualTo(2));
+            Assert.That(DataFormatMarker(stjRowAfterUpdate.Metadata), Is.EqualTo("SystemTextJson:2"));
+            Assert.That(IsSystemTextJsonData(stjRowAfterUpdate.Data), Is.True);
+            Assert.That(MetadataValue(stjRowAfterUpdate.Metadata, "Originator"), Is.EqualTo("anotherOriginator"));
+            Assert.That(MetadataValue(stjRowAfterUpdate.Metadata, "OriginalMessageId"), Is.EqualTo("anotherOriginalMessageId"));
+        }
+    }
+
+    [Test]
     public async Task UpdateOfSagaNotLoadedInTheContextFailsWhenNewtonsoftJsonIsDisabled()
     {
         var endpointName = "StjContextSwitchOff";
