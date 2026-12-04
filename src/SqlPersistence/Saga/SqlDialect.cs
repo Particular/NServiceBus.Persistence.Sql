@@ -18,6 +18,10 @@
 
         internal abstract string BuildUpdateCommand(string transitionalCorrelationProperty, string tableName);
 
+        internal abstract string BuildUpdateWithMetadataCommand(string transitionalCorrelationProperty, string tableName);
+
+        internal const int InitialConcurrency = 1;
+
         internal virtual object BuildSagaData(CommandWrapper command, RuntimeSagaInfo sagaInfo, IContainSagaData sagaData)
         {
             return sagaInfo.ToJson(sagaData);
