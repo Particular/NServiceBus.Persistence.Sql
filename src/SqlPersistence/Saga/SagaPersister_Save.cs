@@ -22,9 +22,11 @@ partial class SagaPersister
             command.Transaction = sqlSession.Transaction;
             command.CommandText = sagaInfo.SaveCommand;
             command.AddParameter("Id", sagaData.Id);
-            var metadata = new StoredSagaMetadata(sagaData.Originator, sagaData.OriginalMessageId);
+            var format = sagaInfo.NewInstanceFormat;
+            var dataFormatMarker = format == SagaDataFormat.SystemTextJson ? SagaDataFormatMarker.Create(format, SqlDialect.InitialConcurrency) : null;
+            var metadata = new StoredSagaMetadata(sagaData.Originator, sagaData.OriginalMessageId, dataFormatMarker);
             command.AddParameter("Metadata", metadata.Serialize());
-            command.AddJsonParameter("Data", sqlDialect.BuildSagaData(command, sagaInfo, sagaData));
+            command.AddJsonParameter("Data", sqlDialect.BuildSagaData(command, sagaInfo, sagaData, format));
             command.AddParameter("PersistenceVersion", StaticVersions.PersistenceVersion);
             command.AddParameter("SagaTypeVersion", sagaInfo.CurrentVersion);
             if (correlationId != null)

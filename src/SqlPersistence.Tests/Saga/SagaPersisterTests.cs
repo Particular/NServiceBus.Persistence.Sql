@@ -1456,7 +1456,7 @@ public abstract class SagaPersisterTests
                 command.CommandText = sagaInfo.SaveCommand;
                 command.AddParameter("Id", id);
                 command.AddParameter("Metadata", metadata);
-                command.AddJsonParameter("Data", dialect.BuildSagaData(command, sagaInfo, sagaData));
+                command.AddJsonParameter("Data", dialect.BuildSagaData(command, sagaInfo, sagaData, SagaDataFormat.NewtonsoftJson));
                 command.AddParameter("PersistenceVersion", StaticVersions.PersistenceVersion);
                 command.AddParameter("SagaTypeVersion", sagaInfo.CurrentVersion);
                 command.AddParameter("CorrelationId", sagaData.CorrelationProperty);

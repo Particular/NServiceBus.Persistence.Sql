@@ -50,7 +50,7 @@ public class SagaSerializationSwitchTests
             sqlDialect: new SqlDialect.MsSqlServer(),
             nameFilter: sagaName => sagaName);
 
-        var exception = Assert.Throws<Exception>(() => sagaInfo.Deserialize<TheSaga.SagaData>(new StringReader("{}"), sagaInfo.CurrentVersion, sagaId));
+        var exception = Assert.Throws<Exception>(() => sagaInfo.Deserialize<TheSaga.SagaData>(new StringReader("{}"), sagaInfo.CurrentVersion, SagaDataFormat.NewtonsoftJson, sagaId));
 
         Assert.That(exception.Message, Is.EqualTo("The data of saga 'SagaSerializationSwitchTests+TheSaga' with Id '6c0d7a3e-2b1f-4e58-9a6d-0f4b3c2e1d5a' is stored with Newtonsoft.Json, but Newtonsoft.Json saga serialization is disabled by the runtime switch 'NServiceBus.Persistence.Sql.Sagas.NewtonsoftJsonSupported'."));
     }

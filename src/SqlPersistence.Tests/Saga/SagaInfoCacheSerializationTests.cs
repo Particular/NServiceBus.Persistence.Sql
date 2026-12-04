@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using System.Threading.Tasks;
@@ -142,6 +143,27 @@ public class SagaInfoCacheSerializationTests
         var cache = Build([typeof(PlainSaga), typeof(GetOnlyMemberSaga)], _ => { });
 
         Assert.That(cache.StartupWarnings, Is.Empty);
+    }
+
+    [TestCase(null, 1, false)]
+    [TestCase("SystemTextJson:1", 2, false)]
+    [TestCase("SystemTextJson:2", 2, true)]
+    public void Row_format_follows_the_marker_and_its_stamp(string marker, int concurrency, bool expectSystemTextJson)
+    {
+        var sagaInfo = Build([typeof(PlainSaga)], _ => { }).GetInfo(typeof(PlainSaga.SagaData));
+
+        Assert.That(sagaInfo.ResolveRowFormat(marker, concurrency, Guid.NewGuid()), Is.EqualTo(expectSystemTextJson ? SagaDataFormat.SystemTextJson : SagaDataFormat.NewtonsoftJson));
+    }
+
+    [Test]
+    public void Reading_a_system_text_json_row_without_type_information_fails()
+    {
+        var sagaId = Guid.Parse("6c0d7a3e-2b1f-4e58-9a6d-0f4b3c2e1d5a");
+        var sagaInfo = Build([typeof(PlainSaga)], s => s.SystemTextJsonOptions(new JsonSerializerOptions { TypeInfoResolver = JsonTypeInfoResolver.Combine() })).GetInfo(typeof(PlainSaga.SagaData));
+
+        var exception = Assert.Throws<Exception>(() => sagaInfo.Deserialize<PlainSaga.SagaData>(new StringReader("{}"), sagaInfo.CurrentVersion, SagaDataFormat.SystemTextJson, sagaId));
+
+        Assert.That(exception.Message, Is.EqualTo("The data of saga 'SagaInfoCacheSerializationTests+PlainSaga' with Id '6c0d7a3e-2b1f-4e58-9a6d-0f4b3c2e1d5a' is stored with System.Text.Json, but the System.Text.Json options have no type information for 'SagaInfoCacheSerializationTests+PlainSaga+SagaData'. Add the type to the JsonSerializerContext passed to SagaSettings().SystemTextJsonOptions(...)."));
     }
 
     static SagaInfoCache Build(Type[] sagaTypes, Action<SagaSettings> configure)

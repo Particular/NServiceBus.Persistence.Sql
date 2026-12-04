@@ -92,13 +92,17 @@ partial class SagaPersister
                 var sagaTypeVersion = Version.Parse(sagaTypeVersionString);
                 var concurrency = await dataReader.GetFieldValueAsync<int>(2, cancellationToken).ConfigureAwait(false);
                 var metadata = ReadMetadata(dataReader);
+                var format = sagaInfo.ResolveRowFormat(metadata.DataFormat, concurrency, id);
                 using (var textReader = dataReader.GetTextReader(4))
                 {
-                    var sagaData = sagaInfo.Deserialize<TSagaData>(textReader, sagaTypeVersion, id);
+                    var sagaData = sagaInfo.Deserialize<TSagaData>(textReader, sagaTypeVersion, format, id);
                     sagaData.Id = id;
                     sagaData.Originator = metadata.Originator;
                     sagaData.OriginalMessageId = metadata.OriginalMessageId;
-                    return new Concurrency<TSagaData>(sagaData, concurrency);
+                    var row = format == SagaDataFormat.SystemTextJson
+                        ? new StoredSagaRow(SagaDataFormat.SystemTextJson, metadata.Originator, metadata.OriginalMessageId)
+                        : StoredSagaRow.Newtonsoft;
+                    return new Concurrency<TSagaData>(sagaData, concurrency, row);
                 }
             }
         }
@@ -133,6 +137,7 @@ partial class SagaPersister
             return null;
         }
         context.Set("NServiceBus.Persistence.Sql.Concurrency", result.Version);
+        context.Set(StoredSagaRow.ContextKey, result.Row);
         return result.Data;
     }
 }
