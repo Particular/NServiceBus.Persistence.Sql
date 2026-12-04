@@ -17,6 +17,9 @@ static class JsonPersistenceSerializer
     public static string Serialize<T>(T value, JsonTypeInfo<T> typeInfo) =>
         Serialize((value, typeInfo), static (writer, state) => JsonSerializer.Serialize(writer, state.value, state.typeInfo), CreateWriterOptions(typeInfo.Options));
 
+    public static string Serialize(object value, JsonTypeInfo typeInfo) =>
+        Serialize((value, typeInfo), static (writer, state) => JsonSerializer.Serialize(writer, state.value, state.typeInfo), CreateWriterOptions(typeInfo.Options));
+
     public static string Serialize<TState>(TState state, Action<Utf8JsonWriter, TState> write, JsonWriterOptions options)
     {
         var buffer = new PooledBufferWriter<byte>(ArrayPool<byte>.Shared);
@@ -40,6 +43,25 @@ static class JsonPersistenceSerializer
     }
 
     public static T Deserialize<T>(TextReader reader, JsonTypeInfo<T> typeInfo)
+    {
+        PooledBufferWriter<byte> utf8 = null;
+        try
+        {
+            utf8 = ReadUtf8(reader);
+
+            return JsonSerializer.Deserialize(utf8.WrittenSpan, typeInfo);
+        }
+        catch (Exception exception)
+        {
+            throw new SerializationException(exception);
+        }
+        finally
+        {
+            utf8?.Dispose();
+        }
+    }
+
+    public static object Deserialize(TextReader reader, JsonTypeInfo typeInfo)
     {
         PooledBufferWriter<byte> utf8 = null;
         try
