@@ -12,6 +12,8 @@ class RuntimeSagaInfo
     public Type SagaType;
     SqlDialect sqlDialect;
     readonly NewtonsoftSagaDataSerializer newtonsoftSerializer;
+    public readonly SagaDataFormat NewInstanceFormat;
+    public readonly NewInstanceSerializerSource NewInstanceFormatSource;
     public readonly Version CurrentVersion;
     public readonly string CompleteCommand;
     public readonly Func<string, string> SelectFromCommandBuilder;
@@ -36,7 +38,8 @@ class RuntimeSagaInfo
         string tablePrefix,
         SqlDialect sqlDialect,
         Func<string, string> nameFilter,
-        Func<StringBuilder, JsonWriter> stringBuilderWriterCreator = null)
+        Func<StringBuilder, JsonWriter> stringBuilderWriterCreator = null,
+        SagaSerializationSettings serialization = null)
     {
         SagaType = metadata.SagaType;
         this.sqlDialect = sqlDialect;
@@ -46,6 +49,16 @@ class RuntimeSagaInfo
         }
         CurrentVersion = sagaDataType.Assembly.GetFileVersion();
         var sqlSagaAttributeData = SqlSagaTypeDataReader.GetTypeData(metadata);
+
+        serialization ??= SagaSerializationSettings.Default;
+        if (!Enum.IsDefined(sqlSagaAttributeData.NewInstanceSerializer))
+        {
+            throw new Exception($"Saga '{SagaType.FullName}' has an undefined SqlSagaAttribute.NewInstanceSerializer value '{sqlSagaAttributeData.NewInstanceSerializer}'.");
+        }
+        var (newInstanceSerializer, newInstanceSerializerSource) = NewInstanceSerializerResolver.Resolve(SagaType, serialization.PerSaga, sqlSagaAttributeData.NewInstanceSerializer, serialization.EndpointDefault);
+        NewInstanceFormat = newInstanceSerializer == SagaDataSerializer.SystemTextJson ? SagaDataFormat.SystemTextJson : SagaDataFormat.NewtonsoftJson;
+        NewInstanceFormatSource = newInstanceSerializerSource;
+
         var tableSuffix = nameFilter(sqlSagaAttributeData.TableSuffix);
 
         TableName = sqlDialect.GetSagaTableName(tablePrefix, tableSuffix);

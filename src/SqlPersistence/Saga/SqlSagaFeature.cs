@@ -130,7 +130,11 @@ sealed class SqlSagaFeature : Feature
             sqlDialect: sqlDialect,
             metadataCollection: settings.Get<SagaMetadataCollection>(),
             name => nameFilter(name),
-            stringBuilderWriterCreator);
+            stringBuilderWriterCreator,
+            SagaSerializationSettings.Create(
+                SagaSettings.GetSystemTextJsonOptions(settings),
+                SagaSettings.GetNewInstanceSerializer(settings),
+                SagaSettings.GetNewInstanceSerializerPerSaga(settings)));
     }
 
     [RequiresUnreferencedCode(NewtonsoftSagaDataSerializer.RequiresUnreferencedCodeMessage)]
