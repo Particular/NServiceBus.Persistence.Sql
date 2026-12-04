@@ -421,6 +421,69 @@ public class SagaDataContractValidatorTests
     }
 
     [Test]
+    public void IgnoredMembersAreNotChecked([Values] Resolver resolver)
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            foreach (var options in new[] { StrictNumberOptions(resolver), resolver == Resolver.Reflection ? ReflectionOptions : SourceGeneratedOptions })
+            {
+                var result = Validate<IgnoredMembersSagaData>(options, resolver == Resolver.SourceGenerated);
+
+                Assert.That(result.Errors, Is.Empty);
+                Assert.That(result.Warnings, Is.Empty);
+            }
+        }
+    }
+
+    [Test]
+    public void IgnoredMemberOfATypeMissingFromTheSuppliedResolverIsNotChecked()
+    {
+        var options = SagaJsonOptions.Create(new JsonSerializerOptions(ReflectionOptions)
+        {
+            TypeInfoResolver = new ResolverWithout(typeof(TreeNode), new DefaultJsonTypeInfoResolver())
+        });
+
+        var result = Validate<IgnoredMembersSagaData>(options, typeInfoResolverSupplied: true);
+
+        Assert.That(result.Errors, Is.Empty);
+    }
+
+    [Test]
+    public void ConditionallyIgnoredAndWriteOnlyMembersAreChecked([Values] Resolver resolver)
+    {
+        var result = Validate<ConditionallyIgnoredMembersSagaData>(StrictNumberOptions(resolver), resolver == Resolver.SourceGenerated);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Errors.Select(e => e.Message), Is.EquivalentTo(new[]
+            {
+                "Saga 'SagaDataContractValidatorTests+ShapeSaga' stores new instances with System.Text.Json, but member 'ConditionallyIgnoredMembersSagaData.Abstract' has the abstract type or interface 'ShapeBase' without polymorphism metadata. System.Text.Json would store only the members of 'ShapeBase' and could not read the saga back. Annotate 'ShapeBase' with [JsonPolymorphic] and [JsonDerivedType], or store this saga with Newtonsoft.Json.",
+                "Saga 'SagaDataContractValidatorTests+ShapeSaga' stores new instances with System.Text.Json, but member 'ConditionallyIgnoredMembersSagaData.WriteOnly' has the abstract type or interface 'IShapeContract' without polymorphism metadata. System.Text.Json would store only the members of 'IShapeContract' and could not read the saga back. Annotate 'IShapeContract' with [JsonPolymorphic] and [JsonDerivedType], or store this saga with Newtonsoft.Json.",
+                "Saga 'SagaDataContractValidatorTests+ShapeSaga' stores new instances with System.Text.Json, but member 'ConditionallyIgnoredMembersSagaData.ByKey' contains a dictionary with keys of the type 'ShapeKey', which System.Text.Json does not support as dictionary keys. Use a key type that System.Text.Json supports, such as string, a number, Guid, or an enum, or store this saga with Newtonsoft.Json."
+            }));
+            Assert.That(result.Warnings, Is.EquivalentTo(new[]
+            {
+                "Member 'ConditionallyIgnoredMembersSagaData.Payload' of the data of saga 'SagaDataContractValidatorTests+ShapeSaga' has the type object. System.Text.Json reads its value back as a JsonElement, not as the original type.",
+                "Member 'ConditionallyIgnoredMembersSagaData.PrivateSet' of the data of saga 'SagaDataContractValidatorTests+ShapeSaga' has a non-public setter, which System.Text.Json does not use, so its value is stored but not read back. Make the setter public, mark the member [JsonInclude], or mark the member [JsonIgnore].",
+                "Member 'ConditionallyIgnoredMembersSagaData.Ratio' of the data of saga 'SagaDataContractValidatorTests+ShapeSaga' holds floating-point numbers, but its System.Text.Json number handling does not include AllowNamedFloatingPointLiterals, so the saga cannot be saved or loaded while a value is NaN or infinity. Add JsonNumberHandling.AllowNamedFloatingPointLiterals to the NumberHandling of the options passed to SagaSettings().SystemTextJsonOptions(...), or mark the member [JsonNumberHandling(JsonNumberHandling.AllowNamedFloatingPointLiterals)]."
+            }));
+        }
+    }
+
+    [Test]
+    public void MembersIgnoredWhenReadingAreNotReportedAsNotReadBack([Values] Resolver resolver)
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(Validate<IgnoredWhenReadingSagaData>(resolver).Warnings, Is.Empty);
+            Assert.That(Validate<IgnoredWhenReadingSagaData>(StrictNumberOptions(resolver), resolver == Resolver.SourceGenerated).Warnings, Is.EqualTo(new[]
+            {
+                "Member 'IgnoredWhenReadingSagaData.Ratio' of the data of saga 'SagaDataContractValidatorTests+ShapeSaga' holds floating-point numbers, but its System.Text.Json number handling does not include AllowNamedFloatingPointLiterals, so the saga cannot be saved or loaded while a value is NaN or infinity. Add JsonNumberHandling.AllowNamedFloatingPointLiterals to the NumberHandling of the options passed to SagaSettings().SystemTextJsonOptions(...), or mark the member [JsonNumberHandling(JsonNumberHandling.AllowNamedFloatingPointLiterals)]."
+            }));
+        }
+    }
+
+    [Test]
     public void ConflictingNamesInTheSagaDataTypeAreAContractError()
     {
         var result = Validate<ConflictingNamesSagaData>();

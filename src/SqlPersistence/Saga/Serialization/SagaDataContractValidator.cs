@@ -75,6 +75,12 @@ static class SagaDataContractValidator
 
         void VisitProperty(JsonTypeInfo declaringTypeInfo, JsonPropertyInfo property)
         {
+            // System.Text.Json removes both accessors of a member marked [JsonIgnore], so it neither stores nor reads it.
+            if (property.Get == null && property.Set == null)
+            {
+                return;
+            }
+
             // A member with its own converter has a contract that the type information does not describe.
             if (property.CustomConverter != null || !TryGetTypeInfo(property.PropertyType, out var propertyTypeInfo))
             {
@@ -157,7 +163,11 @@ static class SagaDataContractValidator
             && !declaringTypeInfo.Type.IsAbstract
             && !declaringTypeInfo.Type.IsInterface
             && (propertyTypeInfo.Kind != JsonTypeInfoKind.None || HasNonPublicSetter(property))
-            && !IsPopulated(declaringTypeInfo, property, propertyTypeInfo);
+            && !IsPopulated(declaringTypeInfo, property, propertyTypeInfo)
+            && !IsIgnoredWhenReading(property);
+
+        static bool IsIgnoredWhenReading(JsonPropertyInfo property) =>
+            property.AttributeProvider?.GetCustomAttributes(typeof(JsonIgnoreAttribute), inherit: true) is [JsonIgnoreAttribute { Condition: JsonIgnoreCondition.WhenReading }, ..];
 
         // System.Text.Json uses a non-public setter only for a member marked [JsonInclude], and then Set is not null.
         static bool HasNonPublicSetter(JsonPropertyInfo property) =>

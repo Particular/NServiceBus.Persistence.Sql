@@ -264,6 +264,62 @@ public class NamedLiteralsFloatingPointLine
     public List<double> Values { get; set; }
 }
 
+public class IgnoredMembersSagaData : ContainSagaData
+{
+    [JsonIgnore]
+    public ShapeBase Abstract { get; set; }
+    [JsonIgnore]
+    public List<IShapeContract> AbstractElements { get; set; }
+    [JsonIgnore]
+    public Dictionary<ShapeKey, int> ByKey { get; set; }
+#pragma warning disable PS0025
+    [JsonIgnore]
+    public object Payload { get; set; }
+    [JsonIgnore]
+    public Dictionary<string, object> Values { get; set; }
+#pragma warning restore PS0025
+    [JsonIgnore]
+    public int PrivateSet { get; private set; }
+    [JsonIgnore]
+    public int[] GetOnly => [];
+    [JsonIgnore]
+    public double Ratio { get; set; }
+    [JsonIgnore]
+    public ReadOnlyShapesSagaData Nested { get; set; }
+    [JsonIgnore]
+    public TreeNode Tree { get; set; }
+    public int Kept { get; set; }
+}
+
+public class ConditionallyIgnoredMembersSagaData : ContainSagaData
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ShapeBase Abstract { get; set; }
+#pragma warning disable PS0025
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public object Payload { get; set; }
+#pragma warning restore PS0025
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int PrivateSet { get; private set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public double Ratio { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWriting)]
+    public Dictionary<ShapeKey, int> ByKey { get; set; }
+    public IShapeContract WriteOnly { set { } }
+}
+
+public class IgnoredWhenReadingSagaData : ContainSagaData
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenReading)]
+    public string PublicSet { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenReading)]
+    public string PrivateSet { get; private set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenReading)]
+    public int[] GetOnly => [];
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenReading)]
+    public double Ratio { get; set; }
+}
+
 public class ConflictingNamesSagaData : ContainSagaData
 {
     public int Total { get; set; }
@@ -355,4 +411,7 @@ public class OutsideSubsetSagaData : ContainSagaData
 [JsonSerializable(typeof(NonPublicSetterSagaData))]
 [JsonSerializable(typeof(FloatingPointSagaData))]
 [JsonSerializable(typeof(ConstructorBoundNonPublicSetterSagaData))]
+[JsonSerializable(typeof(IgnoredMembersSagaData))]
+[JsonSerializable(typeof(ConditionallyIgnoredMembersSagaData))]
+[JsonSerializable(typeof(IgnoredWhenReadingSagaData))]
 partial class SagaDataShapesJsonContext : JsonSerializerContext;
