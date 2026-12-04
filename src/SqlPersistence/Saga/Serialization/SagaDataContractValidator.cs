@@ -20,6 +20,7 @@ static class SagaDataContractValidator
     sealed class ContractWalker(Type sagaType, JsonSerializerOptions options)
     {
         readonly HashSet<Type> visited = [];
+        readonly List<string> floatingPointMembers = [];
 
         public List<Exception> Errors { get; } = [];
         public List<string> Warnings { get; } = [];
@@ -42,6 +43,11 @@ static class SagaDataContractValidator
             }
 
             VisitType(typeInfo);
+
+            if (floatingPointMembers.Count > 0)
+            {
+                Warnings.Add($"The data of saga '{sagaType.FullName}' has members that hold floating-point numbers, but their System.Text.Json number handling does not include AllowNamedFloatingPointLiterals: {string.Join(", ", floatingPointMembers)}. The saga cannot be saved or loaded while one of these values is NaN or infinity. Add JsonNumberHandling.AllowNamedFloatingPointLiterals to the NumberHandling of the options passed to SagaSettings().SystemTextJsonOptions(...), or mark these members [JsonNumberHandling(JsonNumberHandling.AllowNamedFloatingPointLiterals)].");
+            }
         }
 
         void VisitType(JsonTypeInfo typeInfo)
@@ -108,7 +114,7 @@ static class SagaDataContractValidator
 
             if (IsFloatingPoint(valueTypeInfo.Type) && !AllowsNamedFloatingPointLiterals(declaringTypeInfo, property))
             {
-                Warnings.Add($"Member '{DeclaringTypeName(property)}.{MemberName(property)}' of the data of saga '{sagaType.FullName}' holds floating-point numbers, but its System.Text.Json number handling does not include AllowNamedFloatingPointLiterals, so the saga cannot be saved or loaded while a value is NaN or infinity. Add JsonNumberHandling.AllowNamedFloatingPointLiterals to the NumberHandling of the options passed to SagaSettings().SystemTextJsonOptions(...), or mark the member [JsonNumberHandling(JsonNumberHandling.AllowNamedFloatingPointLiterals)].");
+                floatingPointMembers.Add($"'{DeclaringTypeName(property)}.{MemberName(property)}'");
             }
 
             VisitType(valueTypeInfo);

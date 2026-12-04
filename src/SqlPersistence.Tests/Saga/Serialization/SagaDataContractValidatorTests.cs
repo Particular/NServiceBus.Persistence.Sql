@@ -33,6 +33,9 @@ public class SagaDataContractValidatorTests
     static string NonPublicSetter(string declaringType, string member) =>
         $"Member '{declaringType}.{member}' of the data of saga 'SagaDataContractValidatorTests+ShapeSaga' has a non-public setter, which System.Text.Json does not use, so its value is stored but not read back. Make the setter public, mark the member [JsonInclude], or mark the member [JsonIgnore]. With a source-generated JsonSerializerContext, [JsonInclude] fails unless the context can access the setter, for example an internal setter in the assembly of the context.";
 
+    static string FloatingPoint(params string[] members) =>
+        $"The data of saga 'SagaDataContractValidatorTests+ShapeSaga' has members that hold floating-point numbers, but their System.Text.Json number handling does not include AllowNamedFloatingPointLiterals: {string.Join(", ", members.Select(member => $"'{member}'"))}. The saga cannot be saved or loaded while one of these values is NaN or infinity. Add JsonNumberHandling.AllowNamedFloatingPointLiterals to the NumberHandling of the options passed to SagaSettings().SystemTextJsonOptions(...), or mark these members [JsonNumberHandling(JsonNumberHandling.AllowNamedFloatingPointLiterals)].";
+
     [Test]
     public void RepresentativeSagaDataHasNoErrorsOrWarnings([Values] Resolver resolver)
     {
@@ -366,20 +369,18 @@ public class SagaDataContractValidatorTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Errors, Is.Empty);
-            Assert.That(result.Warnings, Is.EquivalentTo(new[]
+            Assert.That(result.Warnings, Is.EqualTo(new[]
             {
-                FloatingPoint("FloatingPointSagaData.Ratio"),
-                FloatingPoint("FloatingPointSagaData.Scale"),
-                FloatingPoint("FloatingPointSagaData.Weight"),
-                FloatingPoint("FloatingPointSagaData.Ratios"),
-                FloatingPoint("FloatingPointSagaData.ScaleByName"),
-                FloatingPoint("FloatingPointSagaData.Scales"),
-                FloatingPoint("FloatingPointLine.Value")
+                FloatingPoint(
+                    "FloatingPointSagaData.Ratio",
+                    "FloatingPointSagaData.Scale",
+                    "FloatingPointSagaData.Weight",
+                    "FloatingPointSagaData.Ratios",
+                    "FloatingPointSagaData.ScaleByName",
+                    "FloatingPointSagaData.Scales",
+                    "FloatingPointLine.Value")
             }));
         }
-
-        static string FloatingPoint(string member) =>
-            $"Member '{member}' of the data of saga 'SagaDataContractValidatorTests+ShapeSaga' holds floating-point numbers, but its System.Text.Json number handling does not include AllowNamedFloatingPointLiterals, so the saga cannot be saved or loaded while a value is NaN or infinity. Add JsonNumberHandling.AllowNamedFloatingPointLiterals to the NumberHandling of the options passed to SagaSettings().SystemTextJsonOptions(...), or mark the member [JsonNumberHandling(JsonNumberHandling.AllowNamedFloatingPointLiterals)].";
     }
 
     [Test]
@@ -489,7 +490,7 @@ public class SagaDataContractValidatorTests
             {
                 "Member 'ConditionallyIgnoredMembersSagaData.Payload' of the data of saga 'SagaDataContractValidatorTests+ShapeSaga' has the type object. System.Text.Json reads its value back as a JsonElement, not as the original type.",
                 NonPublicSetter("ConditionallyIgnoredMembersSagaData", "PrivateSet"),
-                "Member 'ConditionallyIgnoredMembersSagaData.Ratio' of the data of saga 'SagaDataContractValidatorTests+ShapeSaga' holds floating-point numbers, but its System.Text.Json number handling does not include AllowNamedFloatingPointLiterals, so the saga cannot be saved or loaded while a value is NaN or infinity. Add JsonNumberHandling.AllowNamedFloatingPointLiterals to the NumberHandling of the options passed to SagaSettings().SystemTextJsonOptions(...), or mark the member [JsonNumberHandling(JsonNumberHandling.AllowNamedFloatingPointLiterals)]."
+                FloatingPoint("ConditionallyIgnoredMembersSagaData.Ratio")
             }));
         }
     }
@@ -502,7 +503,7 @@ public class SagaDataContractValidatorTests
             Assert.That(Validate<IgnoredWhenReadingSagaData>(resolver).Warnings, Is.Empty);
             Assert.That(Validate<IgnoredWhenReadingSagaData>(StrictNumberOptions(resolver), resolver == Resolver.SourceGenerated).Warnings, Is.EqualTo(new[]
             {
-                "Member 'IgnoredWhenReadingSagaData.Ratio' of the data of saga 'SagaDataContractValidatorTests+ShapeSaga' holds floating-point numbers, but its System.Text.Json number handling does not include AllowNamedFloatingPointLiterals, so the saga cannot be saved or loaded while a value is NaN or infinity. Add JsonNumberHandling.AllowNamedFloatingPointLiterals to the NumberHandling of the options passed to SagaSettings().SystemTextJsonOptions(...), or mark the member [JsonNumberHandling(JsonNumberHandling.AllowNamedFloatingPointLiterals)]."
+                FloatingPoint("IgnoredWhenReadingSagaData.Ratio")
             }));
         }
     }
