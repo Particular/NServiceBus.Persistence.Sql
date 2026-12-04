@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Collections.Concurrent;
 using System.Data.Common;
 using System.IO;
 using System.Text;
@@ -7,19 +6,12 @@ using Newtonsoft.Json;
 using NServiceBus;
 using NServiceBus.Persistence.Sql;
 using NServiceBus.Sagas;
-using JsonSerializer = Newtonsoft.Json.JsonSerializer;
 
 class RuntimeSagaInfo
 {
-    Type sagaDataType;
-    RetrieveVersionSpecificJsonSettings versionSpecificSettings;
     public Type SagaType;
-    JsonSerializer jsonSerializer;
-    Func<TextReader, JsonReader> readerCreator;
-    Func<TextWriter, JsonWriter> writerCreator;
-    Func<StringBuilder, JsonWriter> stringBuilderWriterCreator;
     SqlDialect sqlDialect;
-    ConcurrentDictionary<Version, JsonSerializer> deserializers;
+    readonly NewtonsoftSagaDataSerializer newtonsoftSerializer;
     public readonly Version CurrentVersion;
     public readonly string CompleteCommand;
     public readonly Func<string, string> SelectFromCommandBuilder;
@@ -46,18 +38,12 @@ class RuntimeSagaInfo
         Func<string, string> nameFilter,
         Func<StringBuilder, JsonWriter> stringBuilderWriterCreator = null)
     {
-        this.sagaDataType = sagaDataType;
-        if (versionSpecificSettings != null)
-        {
-            deserializers = new ConcurrentDictionary<Version, JsonSerializer>();
-        }
-        this.versionSpecificSettings = versionSpecificSettings;
         SagaType = metadata.SagaType;
-        this.jsonSerializer = jsonSerializer;
-        this.readerCreator = readerCreator;
-        this.writerCreator = writerCreator;
-        this.stringBuilderWriterCreator = stringBuilderWriterCreator;
         this.sqlDialect = sqlDialect;
+        if (SagaSerializationSwitches.NewtonsoftJsonSupported)
+        {
+            newtonsoftSerializer = new NewtonsoftSagaDataSerializer(sagaDataType, versionSpecificSettings, jsonSerializer, readerCreator, writerCreator, stringBuilderWriterCreator, sqlDialect);
+        }
         CurrentVersion = sagaDataType.Assembly.GetFileVersion();
         var sqlSagaAttributeData = SqlSagaTypeDataReader.GetTypeData(metadata);
         var tableSuffix = nameFilter(sqlSagaAttributeData.TableSuffix);
@@ -104,85 +90,19 @@ class RuntimeSagaInfo
         }
     }
 
-    public void ToJson(IContainSagaData sagaData, TextWriter textWriter)
+    public void ToJson(IContainSagaData sagaData, TextWriter textWriter) => newtonsoftSerializer.Serialize(sagaData, textWriter);
+
+    public TSagaData Deserialize<TSagaData>(TextReader textReader, Version storedSagaTypeVersion, Guid sagaId)
+        where TSagaData : IContainSagaData
     {
-        if (stringBuilderWriterCreator is null)
+        if (newtonsoftSerializer is null)
         {
-            Serialize(sagaData, writerCreator(textWriter));
-            return;
+            throw new Exception($"The data of saga '{SagaType.FullName}' with Id '{sagaId}' is stored with Newtonsoft.Json, but Newtonsoft.Json saga serialization is disabled by the runtime switch '{SagaSerializationSwitches.NewtonsoftJsonSupportedName}'.");
         }
-
-        // Buffered because the obsolete factory accepts a StringBuilder, not the dialect's TextWriter.
-        var builder = new StringBuilder();
-        Serialize(sagaData, stringBuilderWriterCreator(builder));
-        textWriter.Write(builder);
-    }
-
-    void Serialize(IContainSagaData sagaData, JsonWriter jsonWriter)
-    {
-        var originalMessageId = sagaData.OriginalMessageId;
-        var originator = sagaData.Originator;
-        var id = sagaData.Id;
-        sagaData.OriginalMessageId = null;
-        sagaData.Originator = null;
-        sagaData.Id = Guid.Empty;
-        try
-        {
-            using (var writer = jsonWriter)
-            {
-                try
-                {
-                    jsonSerializer.Serialize(writer, sagaData);
-                }
-                catch (Exception exception)
-                {
-                    throw new SerializationException(exception);
-                }
-
-                writer.Flush();
-            }
-        }
-        finally
-        {
-            sagaData.OriginalMessageId = originalMessageId;
-            sagaData.Originator = originator;
-            sagaData.Id = id;
-        }
+        return newtonsoftSerializer.Deserialize<TSagaData>(textReader, storedSagaTypeVersion);
     }
 
     public TSagaData FromString<TSagaData>(TextReader textReader, Version storedSagaTypeVersion)
-        where TSagaData : IContainSagaData
-    {
-        var serializer = GetDeserialize(storedSagaTypeVersion);
-        using (var jsonReader = readerCreator(textReader))
-        {
-            try
-            {
-                return serializer.Deserialize<TSagaData>(jsonReader);
-            }
-            catch (Exception exception)
-            {
-                throw new SerializationException(exception);
-            }
-        }
-    }
-
-    JsonSerializer GetDeserialize(Version storedSagaTypeVersion)
-    {
-        if (versionSpecificSettings == null)
-        {
-            return jsonSerializer;
-        }
-        return deserializers.GetOrAdd(storedSagaTypeVersion, _ =>
-        {
-            var settings = versionSpecificSettings(sagaDataType, storedSagaTypeVersion);
-            if (settings == null)
-            {
-                return jsonSerializer;
-            }
-            var serializer = JsonSerializer.Create(settings);
-            sqlDialect.ValidateJsonSettings(serializer);
-            return serializer;
-        });
-    }
+        where TSagaData : IContainSagaData =>
+        newtonsoftSerializer.Deserialize<TSagaData>(textReader, storedSagaTypeVersion);
 }

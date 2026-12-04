@@ -1,10 +1,19 @@
-﻿using Newtonsoft.Json;
+﻿using System.Diagnostics.CodeAnalysis;
+using System.Threading;
+using Newtonsoft.Json;
 
 static class Serializer
 {
-    public static JsonSerializer JsonSerializer;
+    public static JsonSerializer JsonSerializer
+    {
+        [RequiresUnreferencedCode(NewtonsoftSagaDataSerializer.RequiresUnreferencedCodeMessage)]
+        [RequiresDynamicCode(NewtonsoftSagaDataSerializer.RequiresDynamicCodeMessage)]
+        get => LazyInitializer.EnsureInitialized(ref field, CreateJsonSerializer);
+    }
 
-    static Serializer()
+    [RequiresUnreferencedCode(NewtonsoftSagaDataSerializer.RequiresUnreferencedCodeMessage)]
+    [RequiresDynamicCode(NewtonsoftSagaDataSerializer.RequiresDynamicCodeMessage)]
+    static JsonSerializer CreateJsonSerializer()
     {
         var settings = new JsonSerializerSettings
         {
@@ -12,6 +21,6 @@ static class Serializer
             DefaultValueHandling = DefaultValueHandling.Ignore,
             Converters = [new ReadOnlyMemoryConverter()]
         };
-        JsonSerializer = JsonSerializer.Create(settings);
+        return JsonSerializer.Create(settings);
     }
 }

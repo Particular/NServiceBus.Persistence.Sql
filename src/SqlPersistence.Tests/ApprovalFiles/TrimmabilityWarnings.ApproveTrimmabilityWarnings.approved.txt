@@ -9,17 +9,5 @@ src/SqlPersistence/Config/SqlDialect_Oracle.cs
 src/SqlPersistence/Extensions.cs
   IL2070: 'this' argument does not satisfy 'DynamicallyAccessedMemberTypes.PublicProperties', 'DynamicallyAccessedMemberTypes.NonPublicProperties' in call to 'System.Type.GetProperty(String, BindingFlags)'. The parameter 'sagaDataType' of method 'Extensions.GetPropertyAccessor<T>(Type, String)' does not have matching annotations. The source value must declare at least the same requirements as those declared on the target location it is assigned to.
 
-src/SqlPersistence/Saga/RuntimeSagaInfo.cs
-  IL2026: Using member 'Newtonsoft.Json.JsonSerializer.Create(JsonSerializerSettings)' which has 'RequiresUnreferencedCodeAttribute' can break functionality when trimming application code. Newtonsoft.Json relies on reflection over types that may be removed when trimming.
-  IL3050: Using member 'Newtonsoft.Json.JsonSerializer.Create(JsonSerializerSettings)' which has 'RequiresDynamicCodeAttribute' can break functionality when AOT compiling. Newtonsoft.Json relies on dynamically creating types that may not be available with Ahead of Time compilation.
-
-src/SqlPersistence/Saga/SqlSagaFeature.cs
-  IL2026: Using member 'Newtonsoft.Json.JsonSerializer.Create(JsonSerializerSettings)' which has 'RequiresUnreferencedCodeAttribute' can break functionality when trimming application code. Newtonsoft.Json relies on reflection over types that may be removed when trimming.
-  IL3050: Using member 'Newtonsoft.Json.JsonSerializer.Create(JsonSerializerSettings)' which has 'RequiresDynamicCodeAttribute' can break functionality when AOT compiling. Newtonsoft.Json relies on dynamically creating types that may not be available with Ahead of Time compilation.
-
-src/SqlPersistence/Serializer.cs
-  IL2026: Using member 'Newtonsoft.Json.JsonSerializer.Create(JsonSerializerSettings)' which has 'RequiresUnreferencedCodeAttribute' can break functionality when trimming application code. Newtonsoft.Json relies on reflection over types that may be removed when trimming.
-  IL3050: Using member 'Newtonsoft.Json.JsonSerializer.Create(JsonSerializerSettings)' which has 'RequiresDynamicCodeAttribute' can break functionality when AOT compiling. Newtonsoft.Json relies on dynamically creating types that may not be available with Ahead of Time compilation.
-
 src/SqlPersistence/StaticVersions.cs
   IL3000: 'System.Reflection.Assembly.Location.get' always returns an empty string for assemblies embedded in a single-file app. If the path to the app directory is needed, consider calling 'System.AppContext.BaseDirectory'.

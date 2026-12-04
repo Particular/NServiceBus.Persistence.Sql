@@ -94,7 +94,7 @@ partial class SagaPersister
                 var metadata = ReadMetadata(dataReader);
                 using (var textReader = dataReader.GetTextReader(4))
                 {
-                    var sagaData = sagaInfo.FromString<TSagaData>(textReader, sagaTypeVersion);
+                    var sagaData = sagaInfo.Deserialize<TSagaData>(textReader, sagaTypeVersion, id);
                     sagaData.Id = id;
                     sagaData.Originator = metadata.Originator;
                     sagaData.OriginalMessageId = metadata.OriginalMessageId;

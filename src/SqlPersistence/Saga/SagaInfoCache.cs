@@ -57,6 +57,11 @@ class SagaInfoCache
             {
                 throw new Exception($"The saga '{metadata.SagaType.FullName}' defines a correlation property '{sagaInfo.CorrelationProperty}' which is not mapped to any message. Either map it or remove it from the saga definition.");
             }
+            if (!SagaSerializationSwitches.NewtonsoftJsonSupported)
+            {
+                var sagaType = metadata.SagaType.FullName;
+                throw new Exception($"Saga '{sagaType}' stores new instances with Newtonsoft.Json, but Newtonsoft.Json saga serialization is disabled by the runtime switch '{SagaSerializationSwitches.NewtonsoftJsonSupportedName}'. Store new instances with System.Text.Json, for example with SagaSettings().NewInstanceSerializer<{sagaType}>(SagaDataSerializer.SystemTextJson), or enable the switch.");
+            }
         }
     }
 
