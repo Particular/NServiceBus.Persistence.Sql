@@ -116,7 +116,7 @@ public abstract class OutboxPersisterTests
     {
         var persister = Setup(schema);
         var result = StoreDispatchAndGetAsync(persister).GetAwaiter().GetResult();
-        Approver.Verify(Serializer.Serialize(result));
+        Approver.Verify(ReleasedNewtonsoftSerializer.Serialize(result));
 
         Assert.Multiple(() =>
         {
@@ -168,7 +168,7 @@ public abstract class OutboxPersisterTests
         var persister = Setup(schema);
         var result = StoreAndGetAsync(persister).GetAwaiter().GetResult();
         Assert.That(result, Is.Not.Null);
-        Approver.Verify(Serializer.Serialize(result));
+        Approver.Verify(ReleasedNewtonsoftSerializer.Serialize(result));
     }
 
     [Test]
@@ -249,7 +249,7 @@ public abstract class OutboxPersisterTests
     {
         var setup = Build(schema);
         var messageId = "a";
-        var json = Serializer.Serialize(SpecialOperations().ToSerializable());
+        var json = ReleasedNewtonsoftSerializer.Serialize(SpecialOperations().ToSerializable());
         json = setup.Dialect.AddOutboxPadding(json);
 
         using (var connection = GetConnection()(schema))
@@ -291,7 +291,7 @@ public abstract class OutboxPersisterTests
             Assert.That(await dataReader.ReadAsync(), Is.True);
             _ = await dataReader.GetBoolAsync(0);
             using var textReader = dataReader.GetTextReader(1);
-            stored = Serializer.Deserialize<IEnumerable<SerializableOperation>>(textReader).ToArray();
+            stored = ReleasedNewtonsoftSerializer.Deserialize<IEnumerable<SerializableOperation>>(textReader).ToArray();
         }
 
         AssertSpecialOperations(stored.FromSerializable());
