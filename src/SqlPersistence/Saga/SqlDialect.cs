@@ -18,9 +18,13 @@
 
         internal abstract string BuildUpdateCommand(string transitionalCorrelationProperty, string tableName);
 
-        internal virtual object BuildSagaData(CommandWrapper command, RuntimeSagaInfo sagaInfo, IContainSagaData sagaData)
+        internal abstract string BuildUpdateWithMetadataCommand(string transitionalCorrelationProperty, string tableName);
+
+        internal const int InitialConcurrency = 1;
+
+        internal virtual object BuildSagaData(CommandWrapper command, RuntimeSagaInfo sagaInfo, IContainSagaData sagaData, SagaDataFormat format)
         {
-            return sagaInfo.ToJson(sagaData);
+            return sagaInfo.Serialize(sagaData, format);
         }
 
         internal virtual void ValidateJsonSettings(Newtonsoft.Json.JsonSerializer jsonSerializer)

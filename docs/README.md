@@ -16,6 +16,7 @@ NServiceBus.Persistence.Sql provides NServiceBus persistence using SQL databases
 ## Architecture and design
 
 - [Saga persistence](https://docs.particular.net/persistence/sql/saga) — how the persister stores saga state and handles correlation and concurrency
+- [Saga data serialization](saga-serialization.md) — how saga data is stored with Newtonsoft.Json or System.Text.Json per row, and what keeps mixed-version endpoints safe
 - [Aurora tests](aurora-tests.md) — how CI provisions temporary Aurora clusters, and which AWS permission constraints the `AuroraSetup` stack must respect
 
 ## Upstream contracts
@@ -25,6 +26,7 @@ NServiceBus.Persistence.Sql provides NServiceBus persistence using SQL databases
 ## Decisions and rationale
 
 - [Architecture and design decisions](decisions/)
+- [System.Text.Json saga data with a per-row format marker](decisions/2026-12-04-system-text-json-saga-data-per-row-format.md) — why each saga row records its serializer in a stamped `Metadata` marker, which stored-data rules bind later versions, and which alternatives were rejected
 
 ### Decisions recorded in pull requests
 
