@@ -342,7 +342,7 @@ public abstract partial class SagaPersisterTests
     }
 
     [Test]
-    public async Task LaterLoadReplacesTheStoredRowOfAnEarlierLoadInTheContext()
+    public async Task NewtonsoftRowLoadedAfterSystemTextJsonRowOfAnotherSagaIsUpdatedAsNewtonsoft()
     {
         var endpointName = "StjContextReplace";
         PrepareSystemTextJsonTables(endpointName);
