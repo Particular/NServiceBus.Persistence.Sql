@@ -100,7 +100,7 @@ static class SagaDataContractValidator
             if (IsStoredButNotReadBack(declaringTypeInfo, property, propertyTypeInfo))
             {
                 Warnings.Add(HasNonPublicSetter(property)
-                    ? $"Member '{DeclaringTypeName(property)}.{MemberName(property)}' of the data of saga '{sagaType.FullName}' has a non-public setter, which System.Text.Json does not use, so its value is stored but not read back. Make the setter public, mark the member [JsonInclude], or mark the member [JsonIgnore]."
+                    ? $"Member '{DeclaringTypeName(property)}.{MemberName(property)}' of the data of saga '{sagaType.FullName}' has a non-public setter, which System.Text.Json does not use, so its value is stored but not read back. Make the setter public, mark the member [JsonInclude], or mark the member [JsonIgnore]. With a source-generated JsonSerializerContext, [JsonInclude] fails unless the context can access the setter, for example an internal setter in the assembly of the context."
                     : $"Member '{DeclaringTypeName(property)}.{MemberName(property)}' of the data of saga '{sagaType.FullName}' has no setter and is not populated when the saga is loaded, so its value is stored but not read back. Add a setter, use JsonObjectCreationHandling.Populate on a type with a parameterless constructor, or mark the member [JsonIgnore].");
             }
 

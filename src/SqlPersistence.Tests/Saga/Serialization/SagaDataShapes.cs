@@ -229,6 +229,12 @@ public class IncludedNonPublicSetterSagaData : ContainSagaData
     public int IncludedPrivateSet { get; private set; }
 }
 
+public class IncludedInternalSetterSagaData : ContainSagaData
+{
+    [JsonInclude]
+    public int IncludedInternalSet { get; internal set; }
+}
+
 public class ConstructorBoundNonPublicSetterSagaData : ContainSagaData
 {
     public ConstructorBoundNonPublicSetterSagaData(int value) => Value = value;
@@ -411,6 +417,7 @@ public class OutsideSubsetSagaData : ContainSagaData
 [JsonSerializable(typeof(NonPublicSetterSagaData))]
 [JsonSerializable(typeof(FloatingPointSagaData))]
 [JsonSerializable(typeof(ConstructorBoundNonPublicSetterSagaData))]
+[JsonSerializable(typeof(IncludedInternalSetterSagaData))]
 [JsonSerializable(typeof(IgnoredMembersSagaData))]
 [JsonSerializable(typeof(ConditionallyIgnoredMembersSagaData))]
 [JsonSerializable(typeof(IgnoredWhenReadingSagaData))]

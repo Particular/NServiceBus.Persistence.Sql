@@ -30,6 +30,9 @@ public class SagaDataContractValidatorTests
     static string W1(string declaringType, string member) =>
         $"Member '{declaringType}.{member}' of the data of saga 'SagaDataContractValidatorTests+ShapeSaga' has no setter and is not populated when the saga is loaded, so its value is stored but not read back. Add a setter, use JsonObjectCreationHandling.Populate on a type with a parameterless constructor, or mark the member [JsonIgnore].";
 
+    static string NonPublicSetter(string declaringType, string member) =>
+        $"Member '{declaringType}.{member}' of the data of saga 'SagaDataContractValidatorTests+ShapeSaga' has a non-public setter, which System.Text.Json does not use, so its value is stored but not read back. Make the setter public, mark the member [JsonInclude], or mark the member [JsonIgnore]. With a source-generated JsonSerializerContext, [JsonInclude] fails unless the context can access the setter, for example an internal setter in the assembly of the context.";
+
     [Test]
     public void RepresentativeSagaDataHasNoErrorsOrWarnings([Values] Resolver resolver)
     {
@@ -83,15 +86,12 @@ public class SagaDataContractValidatorTests
             Assert.That(result.Errors, Is.Empty);
             Assert.That(result.Warnings, Is.EquivalentTo(new[]
             {
-                NonPublicSetter("PrivateSet"),
-                NonPublicSetter("ProtectedSet"),
-                NonPublicSetter("InternalSet"),
-                NonPublicSetter("PrivateInit")
+                NonPublicSetter("NonPublicSetterSagaData", "PrivateSet"),
+                NonPublicSetter("NonPublicSetterSagaData", "ProtectedSet"),
+                NonPublicSetter("NonPublicSetterSagaData", "InternalSet"),
+                NonPublicSetter("NonPublicSetterSagaData", "PrivateInit")
             }));
         }
-
-        static string NonPublicSetter(string member) =>
-            $"Member 'NonPublicSetterSagaData.{member}' of the data of saga 'SagaDataContractValidatorTests+ShapeSaga' has a non-public setter, which System.Text.Json does not use, so its value is stored but not read back. Make the setter public, mark the member [JsonInclude], or mark the member [JsonIgnore].";
     }
 
     [Test]
@@ -103,7 +103,7 @@ public class SagaDataContractValidatorTests
         {
             Assert.That(Validate<NonPublicSetterCollectionSagaData>(replaceOptions).Warnings, Is.EqualTo(new[]
             {
-                "Member 'NonPublicSetterCollectionSagaData.Items' of the data of saga 'SagaDataContractValidatorTests+ShapeSaga' has a non-public setter, which System.Text.Json does not use, so its value is stored but not read back. Make the setter public, mark the member [JsonInclude], or mark the member [JsonIgnore]."
+                NonPublicSetter("NonPublicSetterCollectionSagaData", "Items")
             }));
             Assert.That(Validate<NonPublicSetterCollectionSagaData>().Warnings, Is.Empty);
         }
@@ -136,6 +136,30 @@ public class SagaDataContractValidatorTests
         var result = Validate<IncludedNonPublicSetterSagaData>();
 
         Assert.That(result.Warnings, Is.Empty);
+    }
+
+    [Test]
+    public void IncludedMemberWithAPrivateSetterIsReadBackWithReflection()
+    {
+        var typeInfo = (JsonTypeInfo<IncludedNonPublicSetterSagaData>)ReflectionOptions.GetTypeInfo(typeof(IncludedNonPublicSetterSagaData));
+
+        var readBack = JsonSerializer.Deserialize("""{"IncludedPrivateSet":5}""", typeInfo);
+
+        Assert.That(readBack.IncludedPrivateSet, Is.EqualTo(5));
+    }
+
+    [Test]
+    public void IncludedMemberWithAnInternalSetterIsReadBackWithTheSourceGeneratedContext()
+    {
+        var typeInfo = (JsonTypeInfo<IncludedInternalSetterSagaData>)SourceGeneratedOptions.GetTypeInfo(typeof(IncludedInternalSetterSagaData));
+
+        var readBack = JsonSerializer.Deserialize("""{"IncludedInternalSet":5}""", typeInfo);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(readBack.IncludedInternalSet, Is.EqualTo(5));
+            Assert.That(Validate<IncludedInternalSetterSagaData>(Resolver.SourceGenerated).Warnings, Is.Empty);
+        }
     }
 
     [Test]
@@ -464,7 +488,7 @@ public class SagaDataContractValidatorTests
             Assert.That(result.Warnings, Is.EquivalentTo(new[]
             {
                 "Member 'ConditionallyIgnoredMembersSagaData.Payload' of the data of saga 'SagaDataContractValidatorTests+ShapeSaga' has the type object. System.Text.Json reads its value back as a JsonElement, not as the original type.",
-                "Member 'ConditionallyIgnoredMembersSagaData.PrivateSet' of the data of saga 'SagaDataContractValidatorTests+ShapeSaga' has a non-public setter, which System.Text.Json does not use, so its value is stored but not read back. Make the setter public, mark the member [JsonInclude], or mark the member [JsonIgnore].",
+                NonPublicSetter("ConditionallyIgnoredMembersSagaData", "PrivateSet"),
                 "Member 'ConditionallyIgnoredMembersSagaData.Ratio' of the data of saga 'SagaDataContractValidatorTests+ShapeSaga' holds floating-point numbers, but its System.Text.Json number handling does not include AllowNamedFloatingPointLiterals, so the saga cannot be saved or loaded while a value is NaN or infinity. Add JsonNumberHandling.AllowNamedFloatingPointLiterals to the NumberHandling of the options passed to SagaSettings().SystemTextJsonOptions(...), or mark the member [JsonNumberHandling(JsonNumberHandling.AllowNamedFloatingPointLiterals)]."
             }));
         }
