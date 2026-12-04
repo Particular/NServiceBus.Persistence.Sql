@@ -88,6 +88,8 @@ class RuntimeSagaInfo
         }
     }
 
+    public bool NewtonsoftJsonSupported => newtonsoftSerializer != null;
+
     public CommandWrapper CreateCommand(DbConnection connection)
     {
         return sqlDialect.CreateCommand(connection);

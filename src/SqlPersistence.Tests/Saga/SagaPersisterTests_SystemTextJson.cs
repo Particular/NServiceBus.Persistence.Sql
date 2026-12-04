@@ -596,6 +596,48 @@ public abstract partial class SagaPersisterTests
     }
 
     [Test]
+    public async Task UpdateOfSagaNotLoadedInTheContextFailsWhenNewtonsoftJsonWasDisabledAtStartup()
+    {
+        var endpointName = "StjContextSwitchOffAtStartup";
+        PrepareSystemTextJsonTables(endpointName);
+        var loadedId = Guid.NewGuid();
+        var updatedId = Guid.NewGuid();
+        var (persister, infoCache, dialect) = SetUpSystemTextJsonSagas(endpointName);
+        await SaveSystemTextJsonSaga(persister, infoCache, dialect, NewSystemTextJsonSagaDataOfAnotherOriginator(loadedId));
+        await SaveSystemTextJsonSaga(persister, infoCache, dialect, NewSystemTextJsonSagaData(updatedId));
+        var updatedSagaData = (await LoadSystemTextJsonSaga(persister, infoCache, dialect, updatedId)).Data;
+        var rowBeforeUpdate = await ReadStoredRow(endpointName, updatedId);
+        (SagaPersister Persister, SagaInfoCache InfoCache, SqlDialect Dialect) switchOff;
+        Exception exception;
+
+        AppContext.SetSwitch(SagaSerializationSwitches.NewtonsoftJsonSupportedName, false);
+        try
+        {
+            switchOff = SetUpSystemTextJsonSagas(endpointName, SagaSerializationSettings.Create(null, SagaDataSerializer.SystemTextJson, new Dictionary<Type, SagaDataSerializer>()));
+        }
+        finally
+        {
+            AppContext.SetSwitch(SagaSerializationSwitches.NewtonsoftJsonSupportedName, true);
+        }
+        using (var connection = dbConnection())
+        using (var storageSession = new StorageSession(new FakeConnectionManager(connection), switchOff.InfoCache, switchOff.Dialect))
+        {
+            await storageSession.Open(null);
+            var context = new ContextBag();
+            _ = await switchOff.Persister.Get<SystemTextJsonSagas.StjSaga.SagaData>(loadedId, storageSession, context);
+            updatedSagaData.SimpleProperty = "Updated";
+            exception = Assert.ThrowsAsync<Exception>(() => switchOff.Persister.Update(updatedSagaData, storageSession, context));
+        }
+        var rowAfterUpdate = await ReadStoredRow(endpointName, updatedId);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(exception.Message, Is.EqualTo($"Cannot update saga '{typeof(SystemTextJsonSagas.StjSaga).FullName}' with Id '{updatedId}' because no load in this context read it as a System.Text.Json row, and Newtonsoft.Json saga serialization is disabled by the runtime switch 'NServiceBus.Persistence.Sql.Sagas.NewtonsoftJsonSupported'. Load the saga with the same context before updating it."));
+            Assert.That(rowAfterUpdate, Is.EqualTo(rowBeforeUpdate));
+        }
+    }
+
+    [Test]
     public async Task SagaReloadedInTheContextIsUpdatedInTheFormatOfTheLaterLoad()
     {
         var endpointName = "StjContextReload";
