@@ -93,7 +93,9 @@ static class SagaDataContractValidator
 
             if (IsStoredButNotReadBack(declaringTypeInfo, property, propertyTypeInfo))
             {
-                Warnings.Add($"Member '{DeclaringTypeName(property)}.{MemberName(property)}' of the data of saga '{sagaType.FullName}' has no setter and is not populated when the saga is loaded, so its value is stored but not read back. Add a setter, use JsonObjectCreationHandling.Populate on a type with a parameterless constructor, or mark the member [JsonIgnore].");
+                Warnings.Add(HasNonPublicSetter(property)
+                    ? $"Member '{DeclaringTypeName(property)}.{MemberName(property)}' of the data of saga '{sagaType.FullName}' has a non-public setter, which System.Text.Json does not use, so its value is stored but not read back. Make the setter public, mark the member [JsonInclude], or mark the member [JsonIgnore]."
+                    : $"Member '{DeclaringTypeName(property)}.{MemberName(property)}' of the data of saga '{sagaType.FullName}' has no setter and is not populated when the saga is loaded, so its value is stored but not read back. Add a setter, use JsonObjectCreationHandling.Populate on a type with a parameterless constructor, or mark the member [JsonIgnore].");
             }
 
             VisitType(VisitElementTypes(property, propertyTypeInfo));
@@ -137,8 +139,12 @@ static class SagaDataContractValidator
             && property.AssociatedParameter == null
             && !declaringTypeInfo.Type.IsAbstract
             && !declaringTypeInfo.Type.IsInterface
-            && propertyTypeInfo.Kind != JsonTypeInfoKind.None
+            && (propertyTypeInfo.Kind != JsonTypeInfoKind.None || HasNonPublicSetter(property))
             && !IsPopulated(declaringTypeInfo, property, propertyTypeInfo);
+
+        // System.Text.Json uses a non-public setter only for a member marked [JsonInclude], and then Set is not null.
+        static bool HasNonPublicSetter(JsonPropertyInfo property) =>
+            property.AttributeProvider is PropertyInfo member && member.GetSetMethod(nonPublic: true) != null;
 
         // System.Text.Json populates a read-only member only when it can create the declaring object first, the member holds a reference, and a collection type can be added to.
         static bool IsPopulated(JsonTypeInfo declaringTypeInfo, JsonPropertyInfo property, JsonTypeInfo propertyTypeInfo)

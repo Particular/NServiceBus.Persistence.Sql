@@ -74,6 +74,58 @@ public class SagaDataContractValidatorTests
     }
 
     [Test]
+    public void MembersWithANonPublicSetterWarn([Values] Resolver resolver)
+    {
+        var result = Validate<NonPublicSetterSagaData>(resolver);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Errors, Is.Empty);
+            Assert.That(result.Warnings, Is.EquivalentTo(new[]
+            {
+                NonPublicSetter("PrivateSet"),
+                NonPublicSetter("ProtectedSet"),
+                NonPublicSetter("InternalSet"),
+                NonPublicSetter("PrivateInit")
+            }));
+        }
+
+        static string NonPublicSetter(string member) =>
+            $"Member 'NonPublicSetterSagaData.{member}' of the data of saga 'SagaDataContractValidatorTests+ShapeSaga' has a non-public setter, which System.Text.Json does not use, so its value is stored but not read back. Make the setter public, mark the member [JsonInclude], or mark the member [JsonIgnore].";
+    }
+
+    [Test]
+    public void CollectionWithANonPublicSetterWarnsWhenNotPopulated()
+    {
+        var replaceOptions = SagaJsonOptions.Create(new JsonSerializerOptions());
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(Validate<NonPublicSetterCollectionSagaData>(replaceOptions).Warnings, Is.EqualTo(new[]
+            {
+                "Member 'NonPublicSetterCollectionSagaData.Items' of the data of saga 'SagaDataContractValidatorTests+ShapeSaga' has a non-public setter, which System.Text.Json does not use, so its value is stored but not read back. Make the setter public, mark the member [JsonInclude], or mark the member [JsonIgnore]."
+            }));
+            Assert.That(Validate<NonPublicSetterCollectionSagaData>().Warnings, Is.Empty);
+        }
+    }
+
+    [Test]
+    public void IncludedMemberWithANonPublicSetterHasNoWarnings()
+    {
+        var result = Validate<IncludedNonPublicSetterSagaData>();
+
+        Assert.That(result.Warnings, Is.Empty);
+    }
+
+    [Test]
+    public void ConstructorBoundMemberWithANonPublicSetterHasNoWarnings([Values] Resolver resolver)
+    {
+        var result = Validate<ConstructorBoundNonPublicSetterSagaData>(resolver);
+
+        Assert.That(result.Warnings, Is.Empty);
+    }
+
+    [Test]
     public void ReadOnlyCollectionOfRecordWarns([Values] Resolver resolver)
     {
         var result = Validate<RecordSagaData>(resolver);

@@ -202,6 +202,35 @@ public class SupportedDictionaryKeysSagaData : ContainSagaData
     public IReadOnlyDictionary<string, Dictionary<long, string>> Nested { get; set; }
 }
 
+public class NonPublicSetterSagaData : ContainSagaData
+{
+    public int PrivateSet { get; private set; }
+    public string ProtectedSet { get; protected set; }
+    public ShapeStatus InternalSet { get; internal set; }
+    public int PrivateInit { get; private init; }
+    public int PublicInit { get; init; }
+    public required int Required { get; set; }
+    public int Computed => 42;
+}
+
+public class NonPublicSetterCollectionSagaData : ContainSagaData
+{
+    public List<int> Items { get; private set; } = [];
+}
+
+public class IncludedNonPublicSetterSagaData : ContainSagaData
+{
+    [JsonInclude]
+    public int IncludedPrivateSet { get; private set; }
+}
+
+public class ConstructorBoundNonPublicSetterSagaData : ContainSagaData
+{
+    public ConstructorBoundNonPublicSetterSagaData(int value) => Value = value;
+
+    public int Value { get; private set; }
+}
+
 public class ConflictingNamesSagaData : ContainSagaData
 {
     public int Total { get; set; }
@@ -290,4 +319,6 @@ public class OutsideSubsetSagaData : ContainSagaData
 [JsonSerializable(typeof(TreeSagaData))]
 [JsonSerializable(typeof(UnsupportedDictionaryKeysSagaData))]
 [JsonSerializable(typeof(SupportedDictionaryKeysSagaData))]
+[JsonSerializable(typeof(NonPublicSetterSagaData))]
+[JsonSerializable(typeof(ConstructorBoundNonPublicSetterSagaData))]
 partial class SagaDataShapesJsonContext : JsonSerializerContext;
