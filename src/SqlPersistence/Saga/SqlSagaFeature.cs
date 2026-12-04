@@ -95,7 +95,7 @@ sealed class SqlSagaFeature : Feature
             };
         }).ToArray();
 
-    static SagaInfoCache BuildSagaInfoCache(
+    internal static SagaInfoCache BuildSagaInfoCache(
         SqlDialect sqlDialect,
         IReadOnlySettings settings,
         string tablePrefix,
