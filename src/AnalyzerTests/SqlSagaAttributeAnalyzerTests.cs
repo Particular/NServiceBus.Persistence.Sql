@@ -1,4 +1,4 @@
-﻿namespace AnalyzerTests;
+namespace AnalyzerTests;
 
 using Microsoft.CodeAnalysis;
 using NServiceBus.Persistence.Sql;
