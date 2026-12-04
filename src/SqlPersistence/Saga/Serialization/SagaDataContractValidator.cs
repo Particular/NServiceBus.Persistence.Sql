@@ -98,8 +98,25 @@ static class SagaDataContractValidator
                     : $"Member '{DeclaringTypeName(property)}.{MemberName(property)}' of the data of saga '{sagaType.FullName}' has no setter and is not populated when the saga is loaded, so its value is stored but not read back. Add a setter, use JsonObjectCreationHandling.Populate on a type with a parameterless constructor, or mark the member [JsonIgnore].");
             }
 
-            VisitType(VisitElementTypes(property, propertyTypeInfo));
+            var valueTypeInfo = VisitElementTypes(property, propertyTypeInfo);
+
+            if (IsFloatingPoint(valueTypeInfo.Type) && !AllowsNamedFloatingPointLiterals(declaringTypeInfo, property))
+            {
+                Warnings.Add($"Member '{DeclaringTypeName(property)}.{MemberName(property)}' of the data of saga '{sagaType.FullName}' holds floating-point numbers, but its System.Text.Json number handling does not include AllowNamedFloatingPointLiterals, so the saga cannot be saved or loaded while a value is NaN or infinity. Add JsonNumberHandling.AllowNamedFloatingPointLiterals to the NumberHandling of the options passed to SagaSettings().SystemTextJsonOptions(...), or mark the member [JsonNumberHandling(JsonNumberHandling.AllowNamedFloatingPointLiterals)].");
+            }
+
+            VisitType(valueTypeInfo);
         }
+
+        static bool IsFloatingPoint(Type type)
+        {
+            var valueType = Nullable.GetUnderlyingType(type) ?? type;
+            return valueType == typeof(double) || valueType == typeof(float) || valueType == typeof(Half);
+        }
+
+        // The number handling of a member applies to the elements of the collection it holds, and the declaring type's to all of its members.
+        static bool AllowsNamedFloatingPointLiterals(JsonTypeInfo declaringTypeInfo, JsonPropertyInfo property) =>
+            ((property.NumberHandling ?? declaringTypeInfo.NumberHandling ?? declaringTypeInfo.Options.NumberHandling) & JsonNumberHandling.AllowNamedFloatingPointLiterals) != 0;
 
         // Follows nested collections down to the type of their elements and checks every element type on the way, attributed to the member that holds the collection.
         JsonTypeInfo VisitElementTypes(JsonPropertyInfo property, JsonTypeInfo typeInfo)

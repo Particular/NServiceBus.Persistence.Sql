@@ -310,6 +310,83 @@ public class SagaDataContractValidatorTests
         }
     }
 
+    static JsonSerializerOptions StrictNumberOptions(Resolver resolver) =>
+        SagaJsonOptions.Create(resolver == Resolver.Reflection ? new JsonSerializerOptions() : new JsonSerializerOptions { TypeInfoResolver = SagaDataShapesJsonContext.Default });
+
+    [Test]
+    public void FloatingPointMembersWarnWhenTheNumberHandlingDoesNotAllowNamedLiterals([Values] Resolver resolver)
+    {
+        var result = Validate<FloatingPointSagaData>(StrictNumberOptions(resolver), resolver == Resolver.SourceGenerated);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Errors, Is.Empty);
+            Assert.That(result.Warnings, Is.EquivalentTo(new[]
+            {
+                FloatingPoint("FloatingPointSagaData.Ratio"),
+                FloatingPoint("FloatingPointSagaData.Scale"),
+                FloatingPoint("FloatingPointSagaData.Weight"),
+                FloatingPoint("FloatingPointSagaData.Ratios"),
+                FloatingPoint("FloatingPointSagaData.ScaleByName"),
+                FloatingPoint("FloatingPointSagaData.Scales"),
+                FloatingPoint("FloatingPointLine.Value")
+            }));
+        }
+
+        static string FloatingPoint(string member) =>
+            $"Member '{member}' of the data of saga 'SagaDataContractValidatorTests+ShapeSaga' holds floating-point numbers, but its System.Text.Json number handling does not include AllowNamedFloatingPointLiterals, so the saga cannot be saved or loaded while a value is NaN or infinity. Add JsonNumberHandling.AllowNamedFloatingPointLiterals to the NumberHandling of the options passed to SagaSettings().SystemTextJsonOptions(...), or mark the member [JsonNumberHandling(JsonNumberHandling.AllowNamedFloatingPointLiterals)].";
+    }
+
+    [Test]
+    public void FloatingPointMembersHaveNoWarningsWithTheDefaultOptions([Values] Resolver resolver)
+    {
+        var result = Validate<FloatingPointSagaData>(resolver);
+
+        Assert.That(result.Warnings, Is.Empty);
+    }
+
+    static IEnumerable<TestCaseData> FloatingPointValuesThatFailWithStrictNumberHandling()
+    {
+        yield return new TestCaseData(new FloatingPointSagaData { Ratio = double.NaN }).SetArgDisplayNames("Ratio");
+        yield return new TestCaseData(new FloatingPointSagaData { Scale = float.PositiveInfinity }).SetArgDisplayNames("Scale");
+        yield return new TestCaseData(new FloatingPointSagaData { Weight = Half.NaN }).SetArgDisplayNames("Weight");
+        yield return new TestCaseData(new FloatingPointSagaData { Ratios = [double.NegativeInfinity] }).SetArgDisplayNames("Ratios");
+        yield return new TestCaseData(new FloatingPointSagaData { ScaleByName = new() { ["a"] = float.NaN } }).SetArgDisplayNames("ScaleByName");
+        yield return new TestCaseData(new FloatingPointSagaData { Scales = [float.NaN] }).SetArgDisplayNames("Scales");
+        yield return new TestCaseData(new FloatingPointSagaData { Line = new FloatingPointLine { Value = double.NaN } }).SetArgDisplayNames("Line");
+    }
+
+    [TestCaseSource(nameof(FloatingPointValuesThatFailWithStrictNumberHandling))]
+    public void FloatingPointValuesThatWarnFailToRoundTrip(FloatingPointSagaData sagaData)
+    {
+        foreach (var resolver in new[] { Resolver.Reflection, Resolver.SourceGenerated })
+        {
+            var typeInfo = (JsonTypeInfo<FloatingPointSagaData>)StrictNumberOptions(resolver).GetTypeInfo(typeof(FloatingPointSagaData));
+
+            Assert.That(() => JsonSerializer.Deserialize(JsonSerializer.Serialize(sagaData, typeInfo), typeInfo), Throws.Exception, resolver.ToString());
+        }
+    }
+
+    [Test]
+    public void FloatingPointValuesThatDoNotWarnRoundTrip([Values] Resolver resolver)
+    {
+        var typeInfo = (JsonTypeInfo<FloatingPointSagaData>)StrictNumberOptions(resolver).GetTypeInfo(typeof(FloatingPointSagaData));
+        var sagaData = new FloatingPointSagaData
+        {
+            RatiosWithNamedLiterals = [double.NaN],
+            LineWithNamedLiterals = new NamedLiteralsFloatingPointLine { Value = double.PositiveInfinity, Values = [double.NaN] }
+        };
+
+        var readBack = JsonSerializer.Deserialize(JsonSerializer.Serialize(sagaData, typeInfo), typeInfo);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(readBack.RatiosWithNamedLiterals, Is.EqualTo(new[] { double.NaN }));
+            Assert.That(readBack.LineWithNamedLiterals.Value, Is.EqualTo(double.PositiveInfinity));
+            Assert.That(readBack.LineWithNamedLiterals.Values, Is.EqualTo(new[] { double.NaN }));
+        }
+    }
+
     [Test]
     public void MembersWithAConverterAreNotChecked()
     {

@@ -231,6 +231,34 @@ public class ConstructorBoundNonPublicSetterSagaData : ContainSagaData
     public int Value { get; private set; }
 }
 
+public class FloatingPointSagaData : ContainSagaData
+{
+    public double Ratio { get; set; }
+    public float? Scale { get; set; }
+    public Half Weight { get; set; }
+    public List<double> Ratios { get; set; }
+    public Dictionary<string, float> ScaleByName { get; set; }
+    public List<float?> Scales { get; set; }
+    public FloatingPointLine Line { get; set; }
+    [JsonNumberHandling(JsonNumberHandling.AllowNamedFloatingPointLiterals)]
+    public List<double> RatiosWithNamedLiterals { get; set; }
+    public NamedLiteralsFloatingPointLine LineWithNamedLiterals { get; set; }
+    public decimal Amount { get; set; }
+    public int Count { get; set; }
+}
+
+public class FloatingPointLine
+{
+    public double Value { get; set; }
+}
+
+[JsonNumberHandling(JsonNumberHandling.AllowNamedFloatingPointLiterals)]
+public class NamedLiteralsFloatingPointLine
+{
+    public double Value { get; set; }
+    public List<double> Values { get; set; }
+}
+
 public class ConflictingNamesSagaData : ContainSagaData
 {
     public int Total { get; set; }
@@ -320,5 +348,6 @@ public class OutsideSubsetSagaData : ContainSagaData
 [JsonSerializable(typeof(UnsupportedDictionaryKeysSagaData))]
 [JsonSerializable(typeof(SupportedDictionaryKeysSagaData))]
 [JsonSerializable(typeof(NonPublicSetterSagaData))]
+[JsonSerializable(typeof(FloatingPointSagaData))]
 [JsonSerializable(typeof(ConstructorBoundNonPublicSetterSagaData))]
 partial class SagaDataShapesJsonContext : JsonSerializerContext;
