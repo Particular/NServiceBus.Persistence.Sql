@@ -24,7 +24,6 @@ class SagaInfoCache
     Func<string, string> nameFilter;
     string tablePrefix;
     SqlDialect sqlDialect;
-    SagaSerializationSettings serialization;
     readonly List<string> startupWarnings = [];
 
     public SagaInfoCache(
@@ -47,7 +46,7 @@ class SagaInfoCache
         this.tablePrefix = tablePrefix;
         this.sqlDialect = sqlDialect;
         this.nameFilter = nameFilter;
-        this.serialization = serialization ?? SagaSerializationSettings.Default;
+        Serialization = serialization ?? SagaSerializationSettings.Default;
         Initialize(metadataCollection);
     }
 
@@ -83,7 +82,7 @@ class SagaInfoCache
             return;
         }
 
-        var result = SagaDataContractValidator.Validate(metadata.SagaType, metadata.SagaEntityType, serialization.SystemTextJsonOptions, serialization.TypeInfoResolverSupplied);
+        var result = SagaDataContractValidator.Validate(metadata.SagaType, metadata.SagaEntityType, Serialization.SystemTextJsonOptions, Serialization.TypeInfoResolverSupplied);
         if (result.Errors.Count > 0)
         {
             throw result.Errors[0];
@@ -96,17 +95,19 @@ class SagaInfoCache
 
     void WarnAboutPerSagaSettingsOfSagasNotHosted(SagaMetadataCollection metadataCollection)
     {
-        if (serialization.PerSaga is null)
+        if (Serialization.PerSaga is null)
         {
             return;
         }
 
         var hostedSagaTypes = new HashSet<Type>(metadataCollection.Select(metadata => metadata.SagaType));
-        foreach (var sagaType in serialization.PerSaga.Keys.Where(sagaType => !hostedSagaTypes.Contains(sagaType)))
+        foreach (var sagaType in Serialization.PerSaga.Keys.Where(sagaType => !hostedSagaTypes.Contains(sagaType)))
         {
             AddStartupWarning($"SagaSettings().NewInstanceSerializer<{sagaType.FullName}>() is configured, but the endpoint does not host saga '{sagaType.FullName}'. The setting is ignored.");
         }
     }
+
+    public SagaSerializationSettings Serialization { get; }
 
     public IReadOnlyList<string> StartupWarnings => startupWarnings;
 
@@ -138,6 +139,6 @@ class SagaInfoCache
             sqlDialect: sqlDialect,
             nameFilter: nameFilter,
             stringBuilderWriterCreator: stringBuilderWriterCreator,
-            serialization: serialization);
+            serialization: Serialization);
     }
 }

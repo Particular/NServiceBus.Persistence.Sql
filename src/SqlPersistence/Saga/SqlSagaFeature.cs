@@ -39,7 +39,8 @@ sealed class SqlSagaFeature : Feature
         var tablePrefix = settings.GetTablePrefix(settings.EndpointName());
         Func<string, string> nameFilter = SagaSettings.GetNameFilter(settings) ?? (sagaName => sagaName);
 
-        services.AddSingleton(BuildSagaInfoCache(sqlDialect, settings, tablePrefix, nameFilter));
+        var sagaInfoCache = BuildSagaInfoCache(sqlDialect, settings, tablePrefix, nameFilter);
+        services.AddSingleton(sagaInfoCache);
         services.AddSingleton<ISagaPersister>(provider => new SagaPersister(provider.GetRequiredService<SagaInfoCache>(), sqlDialect));
 
         var installerSettings = settings.GetOrDefault<InstallerSettings>();
@@ -49,17 +50,7 @@ sealed class SqlSagaFeature : Feature
             context.AddInstaller<SagaInstaller>();
         }
 
-        var customJsonSettings = SagaSettings.GetJsonSerializerSettings(settings);
-        var versionSpecificJsonSettings = SagaSettings.GetVersionSettings(settings);
-        var customSagaReader = SagaSettings.GetReaderCreator(settings);
-
-        settings.AddStartupDiagnosticsSection("NServiceBus.Persistence.Sql.Sagas", new
-        {
-            CustomJsonSettings = customJsonSettings != null,
-            VersionSpecificJsonSettings = versionSpecificJsonSettings != null,
-            CustomSagaWriter = SagaSettings.GetTextWriterCreator(settings) != null || SagaSettings.GetWriterCreator(settings) != null,
-            CustomSagaReader = customSagaReader != null
-        });
+        settings.AddStartupDiagnosticsSection(SagaDiagnostics.SectionName, SagaDiagnostics.Create(settings, sagaInfoCache, settings.Get<SagaMetadataCollection>()));
 
         if (settings.TryGet<ManifestOutput.PersistenceManifest>(out var manifest))
         {

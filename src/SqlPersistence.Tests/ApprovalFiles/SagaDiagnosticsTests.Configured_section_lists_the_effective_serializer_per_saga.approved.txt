@@ -1,0 +1,32 @@
+{
+  "NServiceBus.Persistence.Sql.Sagas": {
+    "CustomJsonSettings": false,
+    "VersionSpecificJsonSettings": false,
+    "CustomSagaWriter": false,
+    "CustomSagaReader": false,
+    "SystemTextJson": {
+      "CustomOptions": true,
+      "TypeInfoResolver": "Custom",
+      "ReflectionEnabledByDefault": true,
+      "NewtonsoftJsonSupported": true,
+      "EndpointDefault": "Default",
+      "Sagas": [
+        {
+          "Saga": "SagaDiagnosticsTests\u002BPlainSaga",
+          "NewInstances": "NewtonsoftJson",
+          "Source": "None"
+        },
+        {
+          "Saga": "SagaDiagnosticsTests\u002BAttributeSaga",
+          "NewInstances": "SystemTextJson",
+          "Source": "Attribute"
+        },
+        {
+          "Saga": "SagaDiagnosticsTests\u002BOverriddenSaga",
+          "NewInstances": "SystemTextJson",
+          "Source": "SagaSettings"
+        }
+      ]
+    }
+  }
+}

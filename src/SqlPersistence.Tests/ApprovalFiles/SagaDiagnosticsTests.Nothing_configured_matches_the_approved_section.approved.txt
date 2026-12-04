@@ -1,0 +1,8 @@
+{
+  "NServiceBus.Persistence.Sql.Sagas": {
+    "CustomJsonSettings": false,
+    "VersionSpecificJsonSettings": false,
+    "CustomSagaWriter": false,
+    "CustomSagaReader": false
+  }
+}
