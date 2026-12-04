@@ -1,0 +1,28 @@
+{
+  "Text": "theText \"quoted\" Zürich 😀",
+  "Number": 42,
+  "Flag": true,
+  "Color": 1,
+  "Identifier": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+  "Timestamp": "2026-12-04T10:11:12.123Z",
+  "Offset": "2026-12-04T10:11:12.123+02:00",
+  "Amount": 1234.5600,
+  "NotANumber": "NaN",
+  "Fraction": 0.1,
+  "Bytes": "AQID/w==",
+  "Child": {
+    "Name": "theChild",
+    "Count": 3
+  },
+  "Items": [
+    "one",
+    "two"
+  ],
+  "GetOnlyItems": [
+    "fixed"
+  ],
+  "Counts": {
+    "first": 1,
+    "second": 2
+  }
+}

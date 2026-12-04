@@ -1532,4 +1532,69 @@ public abstract class SagaPersisterTests
 
         public DbConnection Build(IncomingMessage incomingMessage) => connection;
     }
+
+    [Test]
+    public async Task UpdateLeavesStoredMetadataUntouchedAndIncrementsConcurrency()
+    {
+        var endpointName = "MetaUpdateUntouched";
+        var id = Guid.NewGuid();
+        var sagaData = NewSagaData(id);
+        sagaData.OriginalMessageId = "theOriginalMessageId";
+        sagaData.Originator = "theOriginator";
+        PrepareTable(endpointName);
+
+        await Save(endpointName, sagaData);
+        var (metadataAfterSave, concurrencyAfterSave) = await ReadStoredMetadataAndConcurrency(endpointName, id);
+
+        var (persister, infoCache, dialect) = SetUp(endpointName, schema);
+        using (var connection = dbConnection())
+        using (var storageSession = new StorageSession(new FakeConnectionManager(connection), infoCache, dialect))
+        {
+            await storageSession.Open(null);
+
+            var loaded = await persister.Get<SagaWithCorrelation.SagaData>(id, storageSession);
+            loaded.Data.SimpleProperty = "UpdatedValue";
+            await persister.Update(loaded.Data, storageSession, loaded.Version);
+            await storageSession.CompleteAsync();
+        }
+
+        var (metadataAfterUpdate, concurrencyAfterUpdate) = await ReadStoredMetadataAndConcurrency(endpointName, id);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(metadataAfterSave, Is.Not.Empty);
+            Assert.That(metadataAfterUpdate, Is.EqualTo(metadataAfterSave));
+            Assert.That(concurrencyAfterSave, Is.EqualTo(1));
+            Assert.That(concurrencyAfterUpdate, Is.EqualTo(2));
+        }
+    }
+
+    async Task<(string Metadata, int Concurrency)> ReadStoredMetadataAndConcurrency(string endpointName, Guid id, CancellationToken cancellationToken = default)
+    {
+        var (_, infoCache, dialect) = SetUp(endpointName, schema);
+        var sagaInfo = infoCache.GetInfo(typeof(SagaWithCorrelation.SagaData));
+
+        using (var connection = dbConnection())
+        {
+            connection.Open();
+            using (var transaction = connection.BeginTransaction())
+            using (var command = dialect.CreateCommand(connection))
+            {
+                command.Transaction = transaction;
+                command.CommandText = sagaInfo.GetBySagaIdCommand;
+                command.AddParameter("Id", id);
+                using (var dataReader = await command.ExecuteReaderAsync(CommandBehavior.SingleRow | CommandBehavior.SequentialAccess, cancellationToken))
+                {
+                    Assert.That(await dataReader.ReadAsync(cancellationToken), Is.True);
+                    _ = await dataReader.GetGuidAsync(0, cancellationToken: cancellationToken);
+                    _ = await dataReader.GetFieldValueAsync<string>(1, cancellationToken);
+                    var concurrency = await dataReader.GetFieldValueAsync<int>(2, cancellationToken);
+                    using (var textReader = dataReader.GetTextReader(3))
+                    {
+                        return (await textReader.ReadToEndAsync(cancellationToken), concurrency);
+                    }
+                }
+            }
+        }
+    }
 }
