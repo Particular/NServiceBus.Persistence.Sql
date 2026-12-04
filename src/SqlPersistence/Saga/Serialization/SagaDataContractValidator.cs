@@ -161,7 +161,7 @@ static class SagaDataContractValidator
 
         // System.Text.Json uses a non-public setter only for a member marked [JsonInclude], and then Set is not null.
         static bool HasNonPublicSetter(JsonPropertyInfo property) =>
-            property.AttributeProvider is PropertyInfo member && member.GetSetMethod(nonPublic: true) != null;
+            property.AttributeProvider is PropertyInfo member && member.GetSetMethod(nonPublic: true) is { IsPublic: false };
 
         // System.Text.Json populates a read-only member only when it can create the declaring object first, the member holds a reference, and a collection type can be added to.
         static bool IsPopulated(JsonTypeInfo declaringTypeInfo, JsonPropertyInfo property, JsonTypeInfo propertyTypeInfo)

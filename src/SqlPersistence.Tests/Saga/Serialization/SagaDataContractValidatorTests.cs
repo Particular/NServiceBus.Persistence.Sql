@@ -110,6 +110,27 @@ public class SagaDataContractValidatorTests
     }
 
     [Test]
+    public void MemberWithAPublicSetterThatTheContractDoesNotUseHasNoNonPublicSetterWarning()
+    {
+        var options = SagaJsonOptions.Create(new JsonSerializerOptions(ReflectionOptions)
+        {
+            TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { RemoveSetterOfName } }
+        });
+
+        var result = Validate<PublicSetterSagaData>(options);
+
+        Assert.That(result.Warnings, Is.Empty);
+
+        static void RemoveSetterOfName(JsonTypeInfo typeInfo)
+        {
+            foreach (var property in typeInfo.Properties.Where(p => p.Name == nameof(PublicSetterSagaData.Name)))
+            {
+                property.Set = null;
+            }
+        }
+    }
+
+    [Test]
     public void IncludedMemberWithANonPublicSetterHasNoWarnings()
     {
         var result = Validate<IncludedNonPublicSetterSagaData>();

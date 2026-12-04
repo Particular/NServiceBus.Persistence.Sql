@@ -213,6 +213,11 @@ public class NonPublicSetterSagaData : ContainSagaData
     public int Computed => 42;
 }
 
+public class PublicSetterSagaData : ContainSagaData
+{
+    public string Name { get; set; }
+}
+
 public class NonPublicSetterCollectionSagaData : ContainSagaData
 {
     public List<int> Items { get; private set; } = [];
