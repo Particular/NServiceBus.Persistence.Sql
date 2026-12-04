@@ -27,6 +27,12 @@ class AsyncTimer : IAsyncTimer
                         log.Debug("Operation canceled while stopping timer.", ex);
                         break;
                     }
+                    // SqlClient reports a cancelled command as SqlException, not OperationCanceledException
+                    catch (Exception ex) when (token.IsCancellationRequested)
+                    {
+                        log.Debug("Operation failed while stopping timer.", ex);
+                        break;
+                    }
                     catch (Exception ex)
                     {
                         try
