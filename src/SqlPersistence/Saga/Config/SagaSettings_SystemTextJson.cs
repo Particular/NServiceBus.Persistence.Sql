@@ -3,6 +3,7 @@ namespace NServiceBus.Persistence.Sql
     using System;
     using System.Collections.Generic;
     using System.Text.Json;
+    using System.Text.Json.Serialization;
     using Settings;
 
     public partial class SagaSettings
@@ -25,6 +26,15 @@ namespace NServiceBus.Persistence.Sql
         /// When it is <c>null</c> and reflection-based serialization is disabled, which is the default for trimmed and Native AOT applications,
         /// every saga that stores new instances with System.Text.Json fails at startup.
         /// When this method is not called, the persister uses its own defaults, which avoid known causes of silent data loss.
+        /// When it is called, the persister does not apply these defaults to <paramref name="options"/>:
+        /// <see cref="JsonSerializerOptions.PreferredObjectCreationHandling"/> set to <see cref="JsonObjectCreationHandling.Populate"/>,
+        /// <see cref="JsonSerializerOptions.IncludeFields"/>, <see cref="JsonSerializerOptions.PropertyNameCaseInsensitive"/>,
+        /// and <see cref="JsonNumberHandling.AllowNamedFloatingPointLiterals"/> in <see cref="JsonSerializerOptions.NumberHandling"/>.
+        /// Without them, collections and objects in members without a setter are not read back, public fields are not stored,
+        /// property names in the stored data must match the member names including case, and a NaN or infinite floating-point value
+        /// makes the saga fail to save or load.
+        /// The settings of <see cref="JsonSourceGenerationOptionsAttribute"/> apply to the options of the source-generated context,
+        /// such as <c>MyContext.Default.Options</c>, and not to new options whose <see cref="JsonSerializerOptions.TypeInfoResolver"/> is the context.
         /// These options also read instances stored with System.Text.Json by sagas that no longer store new instances with it.
         /// Every instance of a scaled-out endpoint must use equivalent options.
         /// </remarks>
