@@ -16,7 +16,7 @@ using NServiceBus.Transport;
 using NUnit.Framework;
 using Particular.Approvals;
 
-public abstract class SagaPersisterTests
+public abstract partial class SagaPersisterTests
 {
     BuildSqlDialect sqlDialect;
     string schema;
