@@ -1,0 +1,316 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
+using NUnit.Framework;
+
+[TestFixture]
+public class SagaDataContractValidatorTests
+{
+    public enum Resolver
+    {
+        Reflection,
+        SourceGenerated
+    }
+
+    static readonly JsonSerializerOptions ReflectionOptions = SagaJsonOptions.CreateDefault();
+
+    static readonly JsonSerializerOptions SourceGeneratedOptions =
+        SagaJsonOptions.Create(new JsonSerializerOptions(ReflectionOptions) { TypeInfoResolver = SagaDataShapesJsonContext.Default });
+
+    static SagaDataContractValidationResult Validate<TSagaData>(Resolver resolver = Resolver.Reflection) =>
+        Validate<TSagaData>(resolver == Resolver.Reflection ? ReflectionOptions : SourceGeneratedOptions, resolver == Resolver.SourceGenerated);
+
+    static SagaDataContractValidationResult Validate<TSagaData>(JsonSerializerOptions options, bool typeInfoResolverSupplied = false) =>
+        SagaDataContractValidator.Validate(typeof(ShapeSaga), typeof(TSagaData), options, typeInfoResolverSupplied);
+
+    static string W1(string declaringType, string member) =>
+        $"Member '{declaringType}.{member}' of the data of saga 'SagaDataContractValidatorTests+ShapeSaga' has no setter and is not populated when the saga is loaded, so its value is stored but not read back. Add a setter, use JsonObjectCreationHandling.Populate on a type with a parameterless constructor, or mark the member [JsonIgnore].";
+
+    [Test]
+    public void RepresentativeSagaDataHasNoErrorsOrWarnings([Values] Resolver resolver)
+    {
+        var result = Validate<RepresentativeSagaData>(resolver);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Errors, Is.Empty);
+            Assert.That(result.Warnings, Is.Empty);
+        }
+    }
+
+    [Test]
+    public void ReadOnlyMembersThatArePopulatedHaveNoWarnings([Values] Resolver resolver)
+    {
+        var result = Validate<PopulatedShapesSagaData>(resolver);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Errors, Is.Empty);
+            Assert.That(result.Warnings, Is.Empty);
+        }
+    }
+
+    [Test]
+    public void ReadOnlyMembersThatCannotBePopulatedWarn([Values] Resolver resolver)
+    {
+        var result = Validate<ReadOnlyShapesSagaData>(resolver);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Errors, Is.Empty);
+            Assert.That(result.Warnings, Is.EquivalentTo(new[]
+            {
+                W1("ReadOnlyShapesSagaData", "GetOnlyArray"),
+                W1("ReadOnlyShapesSagaData", "GetOnlyReadOnlyList"),
+                W1("ReadOnlyShapesSagaData", "GetOnlyEnumerable"),
+                W1("ReadOnlyShapesSagaData", "GetOnlyReadOnlyDictionary"),
+                W1("ReadOnlyShapesSagaData", "GetOnlyStruct")
+            }));
+        }
+    }
+
+    [Test]
+    public void ReadOnlyCollectionOfRecordWarns([Values] Resolver resolver)
+    {
+        var result = Validate<RecordSagaData>(resolver);
+
+        Assert.That(result.Warnings, Is.EqualTo(new[] { W1("RecordSagaData", "GetOnlyList") }));
+    }
+
+    [Test]
+    public void ReadOnlyCollectionOfConstructorBoundTypeWarns([Values] Resolver resolver)
+    {
+        var result = Validate<CtorBoundSagaData>(resolver);
+
+        Assert.That(result.Warnings, Is.EqualTo(new[] { W1("CtorBoundSagaData", "GetOnlyList") }));
+    }
+
+    [Test]
+    public void ReadOnlyMembersWarnWhenOptionsReplaceInsteadOfPopulate()
+    {
+        var options = SagaJsonOptions.Create(new JsonSerializerOptions { IncludeFields = true });
+
+        var result = Validate<PopulatedShapesSagaData>(options);
+
+        Assert.That(result.Warnings, Is.EquivalentTo(new[]
+        {
+            W1("PopulatedShapesSagaData", "GetOnlyList"),
+            W1("PopulatedShapesSagaData", "GetOnlyIList"),
+            W1("PopulatedShapesSagaData", "GetOnlyHashSet"),
+            W1("PopulatedShapesSagaData", "GetOnlyDictionary"),
+            W1("PopulatedShapesSagaData", "GetOnlyNested"),
+            W1("PopulatedShapesSagaData", "ReadOnlyField")
+        }));
+    }
+
+    [Test]
+    public void PopulateOnTheMemberOrTheTypeOverridesTheOptions()
+    {
+        var options = SagaJsonOptions.Create(new JsonSerializerOptions());
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(Validate<ExplicitPopulateSagaData>(options).Warnings, Is.Empty);
+            Assert.That(Validate<TypePopulateSagaData>(options).Warnings, Is.Empty);
+        }
+    }
+
+    [Test]
+    public void WarningNamesTheMemberNotTheJsonPropertyName()
+    {
+        var options = SagaJsonOptions.Create(new JsonSerializerOptions(ReflectionOptions) { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+
+        var result = Validate<CtorBoundSagaData>(options);
+
+        Assert.That(result.Warnings, Is.EqualTo(new[] { W1("CtorBoundSagaData", "GetOnlyList") }));
+    }
+
+    [Test]
+    public void AbstractMemberWithoutPolymorphismIsAnError([Values] Resolver resolver)
+    {
+        var result = Validate<AbstractMemberSagaData>(resolver);
+
+        Assert.That(result.Errors.Select(e => e.Message), Is.EqualTo(new[]
+        {
+            "Saga 'SagaDataContractValidatorTests+ShapeSaga' stores new instances with System.Text.Json, but member 'AbstractMemberSagaData.Shape' has the abstract type or interface 'ShapeBase' without polymorphism metadata. System.Text.Json would store only the members of 'ShapeBase' and could not read the saga back. Annotate 'ShapeBase' with [JsonPolymorphic] and [JsonDerivedType], or store this saga with Newtonsoft.Json."
+        }));
+    }
+
+    [Test]
+    public void InterfaceMemberWithoutPolymorphismIsAnError()
+    {
+        var result = Validate<InterfaceMemberSagaData>();
+
+        Assert.That(result.Errors.Select(e => e.Message), Is.EqualTo(new[]
+        {
+            "Saga 'SagaDataContractValidatorTests+ShapeSaga' stores new instances with System.Text.Json, but member 'InterfaceMemberSagaData.Shape' has the abstract type or interface 'IShapeContract' without polymorphism metadata. System.Text.Json would store only the members of 'IShapeContract' and could not read the saga back. Annotate 'IShapeContract' with [JsonPolymorphic] and [JsonDerivedType], or store this saga with Newtonsoft.Json."
+        }));
+    }
+
+    [Test]
+    public void AbstractElementsWithoutPolymorphismAreErrorsOfTheMemberThatHoldsThem()
+    {
+        var result = Validate<AbstractElementSagaData>();
+
+        Assert.That(result.Errors.Select(e => e.Message), Is.EquivalentTo(new[]
+        {
+            "Saga 'SagaDataContractValidatorTests+ShapeSaga' stores new instances with System.Text.Json, but member 'AbstractElementSagaData.Shapes' contains elements of the abstract type or interface 'ShapeBase' without polymorphism metadata. System.Text.Json would store only the members of 'ShapeBase' and could not read the saga back. Annotate 'ShapeBase' with [JsonPolymorphic] and [JsonDerivedType], or store this saga with Newtonsoft.Json.",
+            "Saga 'SagaDataContractValidatorTests+ShapeSaga' stores new instances with System.Text.Json, but member 'AbstractElementSagaData.ShapesByName' contains elements of the abstract type or interface 'IShapeContract' without polymorphism metadata. System.Text.Json would store only the members of 'IShapeContract' and could not read the saga back. Annotate 'IShapeContract' with [JsonPolymorphic] and [JsonDerivedType], or store this saga with Newtonsoft.Json."
+        }));
+    }
+
+    [Test]
+    public void PolymorphicMembersAreValidAndTheirDerivedTypesAreChecked([Values] Resolver resolver)
+    {
+        var result = Validate<PolymorphicMemberSagaData>(resolver);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Errors, Is.Empty);
+            Assert.That(result.Warnings, Is.EqualTo(new[] { W1("PolymorphicSquare", "GetOnlyCorners") }));
+        }
+    }
+
+    [Test]
+    public void ObjectMemberWarns([Values] Resolver resolver)
+    {
+        var result = Validate<ObjectMemberSagaData>(resolver);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Errors, Is.Empty);
+            Assert.That(result.Warnings, Is.EqualTo(new[]
+            {
+                "Member 'ObjectMemberSagaData.Payload' of the data of saga 'SagaDataContractValidatorTests+ShapeSaga' has the type object. System.Text.Json reads its value back as a JsonElement, not as the original type."
+            }));
+        }
+    }
+
+    [Test]
+    public void ObjectValuesWarn([Values] Resolver resolver)
+    {
+        var result = Validate<ObjectValuesSagaData>(resolver);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Errors, Is.Empty);
+            Assert.That(result.Warnings, Is.EqualTo(new[]
+            {
+                "Member 'ObjectValuesSagaData.Values' of the data of saga 'SagaDataContractValidatorTests+ShapeSaga' contains values of the type object. System.Text.Json reads them back as JsonElement values, not as the original types."
+            }));
+        }
+    }
+
+    [Test]
+    public void MembersWithAConverterAreNotChecked()
+    {
+        var result = Validate<ConverterMemberSagaData>();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Errors, Is.Empty);
+            Assert.That(result.Warnings, Is.Empty);
+        }
+    }
+
+    [Test]
+    public void ConflictingNamesInTheSagaDataTypeAreAContractError()
+    {
+        var result = Validate<ConflictingNamesSagaData>();
+
+        var error = result.Errors.Single();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(error.Message, Does.StartWith("Saga 'SagaDataContractValidatorTests+ShapeSaga' stores new instances with System.Text.Json, but System.Text.Json cannot build a contract for 'ConflictingNamesSagaData': "));
+            Assert.That(error.InnerException, Is.TypeOf<InvalidOperationException>());
+            Assert.That(error.Message, Does.EndWith(error.InnerException.Message));
+        }
+    }
+
+    [Test]
+    public void ConflictingNamesInANestedTypeAreAContractError()
+    {
+        var result = Validate<NestedConflictSagaData>();
+
+        // System.Text.Json builds the contracts of member types together with the saga data type, so the error names the saga data type and the inner message names the member.
+        var error = result.Errors.Single();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(error.Message, Does.StartWith("Saga 'SagaDataContractValidatorTests+ShapeSaga' stores new instances with System.Text.Json, but System.Text.Json cannot build a contract for 'NestedConflictSagaData': "));
+            Assert.That(error.Message, Does.Contain("'ConflictingNames.Total'"));
+            Assert.That(error.InnerException, Is.TypeOf<InvalidOperationException>());
+        }
+    }
+
+    [TestCase(typeof(PolymorphicMemberSagaData), typeof(PolymorphicShape))]
+    [TestCase(typeof(PolymorphicMemberSagaData), typeof(PolymorphicSquare))]
+    [TestCase(typeof(TreeSagaData), typeof(TreeNode))]
+    [TestCase(typeof(TreeSagaData), typeof(List<TreeNode>))]
+    public void TypeMissingFromTheSuppliedResolverIsAContractError(Type sagaDataType, Type missingType)
+    {
+        var options = SagaJsonOptions.Create(new JsonSerializerOptions(ReflectionOptions)
+        {
+            TypeInfoResolver = new ResolverWithout(missingType, new DefaultJsonTypeInfoResolver())
+        });
+
+        var result = SagaDataContractValidator.Validate(typeof(ShapeSaga), sagaDataType, options, typeInfoResolverSupplied: true);
+
+        var error = result.Errors.Single();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(error.Message, Does.StartWith("Saga 'SagaDataContractValidatorTests+ShapeSaga' stores new instances with System.Text.Json, but System.Text.Json cannot build a contract for '"));
+            Assert.That(error.InnerException, Is.TypeOf<NotSupportedException>());
+            Assert.That(error.InnerException.Message, Does.Contain($"'{missingType}'"));
+        }
+    }
+
+    [Test]
+    public void SagaDataTypeMissingFromTheSuppliedResolverIsAnError()
+    {
+        var result = Validate<InitializerSagaData>(SourceGeneratedOptions, typeInfoResolverSupplied: true);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Errors.Select(e => e.Message), Is.EqualTo(new[]
+            {
+                "Saga 'SagaDataContractValidatorTests+ShapeSaga' stores new instances with System.Text.Json, but the System.Text.Json options have no type information for the saga data type 'InitializerSagaData'. Add [JsonSerializable(typeof(InitializerSagaData))] to the JsonSerializerContext passed to SagaSettings().SystemTextJsonOptions(...)."
+            }));
+            Assert.That(result.Warnings, Is.Empty);
+        }
+    }
+
+    [Test]
+    public void SagaDataTypeWithoutTypeInformationBecauseReflectionIsDisabledIsAnError()
+    {
+        var options = SagaJsonOptions.Create(new JsonSerializerOptions { TypeInfoResolver = JsonTypeInfoResolver.Combine() });
+
+        var result = Validate<InitializerSagaData>(options, typeInfoResolverSupplied: false);
+
+        Assert.That(result.Errors.Select(e => e.Message), Is.EqualTo(new[]
+        {
+            "Saga 'SagaDataContractValidatorTests+ShapeSaga' stores new instances with System.Text.Json, but the System.Text.Json options have no type information for the saga data type 'InitializerSagaData'. Reflection-based serialization is disabled, which is the default for trimmed and Native AOT applications. Add [JsonSerializable(typeof(InitializerSagaData))] to a JsonSerializerContext and pass options that use it to SagaSettings().SystemTextJsonOptions(...)."
+        }));
+    }
+
+    [Test]
+    public void RecursiveTypesAreWalkedOnce([Values] Resolver resolver)
+    {
+        var result = Validate<TreeSagaData>(resolver);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Errors, Is.Empty);
+            Assert.That(result.Warnings, Is.Empty);
+        }
+    }
+
+    public class ShapeSaga;
+
+    sealed class ResolverWithout(Type missingType, IJsonTypeInfoResolver inner) : IJsonTypeInfoResolver
+    {
+        public JsonTypeInfo GetTypeInfo(Type type, JsonSerializerOptions options) => type == missingType ? null : inner.GetTypeInfo(type, options);
+    }
+}

@@ -1,0 +1,186 @@
+using System;
+using System.Collections.Generic;
+using System.Reflection;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
+
+sealed record SagaDataContractValidationResult(IReadOnlyList<Exception> Errors, IReadOnlyList<string> Warnings);
+
+// Checks only JsonTypeInfo metadata, so it works with source-generated type information in trimmed and Native AOT applications.
+static class SagaDataContractValidator
+{
+    public static SagaDataContractValidationResult Validate(Type sagaType, Type sagaDataType, JsonSerializerOptions options, bool typeInfoResolverSupplied)
+    {
+        var walker = new ContractWalker(sagaType, options);
+        walker.Walk(sagaDataType, typeInfoResolverSupplied);
+        return new SagaDataContractValidationResult(walker.Errors, walker.Warnings);
+    }
+
+    sealed class ContractWalker(Type sagaType, JsonSerializerOptions options)
+    {
+        readonly HashSet<Type> visited = [];
+
+        public List<Exception> Errors { get; } = [];
+        public List<string> Warnings { get; } = [];
+
+        public void Walk(Type sagaDataType, bool typeInfoResolverSupplied)
+        {
+            JsonTypeInfo typeInfo;
+            try
+            {
+                if (!options.TryGetTypeInfo(sagaDataType, out typeInfo))
+                {
+                    Errors.Add(new Exception(MissingTypeInfoMessage(sagaDataType, typeInfoResolverSupplied)));
+                    return;
+                }
+            }
+            catch (Exception exception)
+            {
+                AddContractError(sagaDataType, exception);
+                return;
+            }
+
+            VisitType(typeInfo);
+        }
+
+        void VisitType(JsonTypeInfo typeInfo)
+        {
+            if (!visited.Add(typeInfo.Type))
+            {
+                return;
+            }
+
+            if (typeInfo.PolymorphismOptions != null)
+            {
+                foreach (var derivedType in typeInfo.PolymorphismOptions.DerivedTypes)
+                {
+                    if (TryGetTypeInfo(derivedType.DerivedType, out var derivedTypeInfo))
+                    {
+                        VisitType(derivedTypeInfo);
+                    }
+                }
+            }
+
+            if (typeInfo.Kind != JsonTypeInfoKind.Object)
+            {
+                return;
+            }
+
+            foreach (var property in typeInfo.Properties)
+            {
+                VisitProperty(typeInfo, property);
+            }
+        }
+
+        void VisitProperty(JsonTypeInfo declaringTypeInfo, JsonPropertyInfo property)
+        {
+            // A member with its own converter has a contract that the type information does not describe.
+            if (property.CustomConverter != null || !TryGetTypeInfo(property.PropertyType, out var propertyTypeInfo))
+            {
+                return;
+            }
+
+            if (property.PropertyType == typeof(object))
+            {
+                Warnings.Add($"Member '{DeclaringTypeName(property)}.{MemberName(property)}' of the data of saga '{sagaType.FullName}' has the type object. System.Text.Json reads its value back as a JsonElement, not as the original type.");
+            }
+
+            if (IsAbstractWithoutPolymorphism(propertyTypeInfo))
+            {
+                Errors.Add(new Exception($"Saga '{sagaType.FullName}' stores new instances with System.Text.Json, but member '{DeclaringTypeName(property)}.{MemberName(property)}' has the abstract type or interface '{propertyTypeInfo.Type.FullName}' without polymorphism metadata. System.Text.Json would store only the members of '{propertyTypeInfo.Type.FullName}' and could not read the saga back. Annotate '{propertyTypeInfo.Type.FullName}' with [JsonPolymorphic] and [JsonDerivedType], or store this saga with Newtonsoft.Json."));
+            }
+
+            if (IsStoredButNotReadBack(declaringTypeInfo, property, propertyTypeInfo))
+            {
+                Warnings.Add($"Member '{DeclaringTypeName(property)}.{MemberName(property)}' of the data of saga '{sagaType.FullName}' has no setter and is not populated when the saga is loaded, so its value is stored but not read back. Add a setter, use JsonObjectCreationHandling.Populate on a type with a parameterless constructor, or mark the member [JsonIgnore].");
+            }
+
+            VisitType(VisitElementTypes(property, propertyTypeInfo));
+        }
+
+        // Follows nested collections down to the type of their elements and checks every element type on the way, attributed to the member that holds the collection.
+        JsonTypeInfo VisitElementTypes(JsonPropertyInfo property, JsonTypeInfo typeInfo)
+        {
+            var seen = new HashSet<Type>();
+            var current = typeInfo;
+            while ((current.Kind is JsonTypeInfoKind.Enumerable or JsonTypeInfoKind.Dictionary) && seen.Add(current.Type))
+            {
+                if (!TryGetTypeInfo(current.ElementType, out var elementTypeInfo))
+                {
+                    return current;
+                }
+
+                if (elementTypeInfo.Type == typeof(object))
+                {
+                    Warnings.Add($"Member '{DeclaringTypeName(property)}.{MemberName(property)}' of the data of saga '{sagaType.FullName}' contains values of the type object. System.Text.Json reads them back as JsonElement values, not as the original types.");
+                }
+
+                if (IsAbstractWithoutPolymorphism(elementTypeInfo))
+                {
+                    Errors.Add(new Exception($"Saga '{sagaType.FullName}' stores new instances with System.Text.Json, but member '{DeclaringTypeName(property)}.{MemberName(property)}' contains elements of the abstract type or interface '{elementTypeInfo.Type.FullName}' without polymorphism metadata. System.Text.Json would store only the members of '{elementTypeInfo.Type.FullName}' and could not read the saga back. Annotate '{elementTypeInfo.Type.FullName}' with [JsonPolymorphic] and [JsonDerivedType], or store this saga with Newtonsoft.Json."));
+                }
+
+                current = elementTypeInfo;
+            }
+            return current;
+        }
+
+        static bool IsStoredButNotReadBack(JsonTypeInfo declaringTypeInfo, JsonPropertyInfo property, JsonTypeInfo propertyTypeInfo) =>
+            property.Get != null
+            && property.Set == null
+            && property.AssociatedParameter == null
+            && !declaringTypeInfo.Type.IsAbstract
+            && !declaringTypeInfo.Type.IsInterface
+            && propertyTypeInfo.Kind != JsonTypeInfoKind.None
+            && !IsPopulated(declaringTypeInfo, property, propertyTypeInfo);
+
+        // System.Text.Json populates a read-only member only when it can create the declaring object first, the member holds a reference, and a collection type can be added to.
+        static bool IsPopulated(JsonTypeInfo declaringTypeInfo, JsonPropertyInfo property, JsonTypeInfo propertyTypeInfo)
+        {
+            var creationHandling = property.ObjectCreationHandling
+                ?? declaringTypeInfo.PreferredPropertyObjectCreationHandling
+                ?? declaringTypeInfo.Options.PreferredObjectCreationHandling;
+
+            return creationHandling == JsonObjectCreationHandling.Populate
+                && declaringTypeInfo.CreateObject != null
+                && !property.PropertyType.IsValueType
+                && (propertyTypeInfo.Kind == JsonTypeInfoKind.Object || propertyTypeInfo.CreateObject != null);
+        }
+
+        static bool IsAbstractWithoutPolymorphism(JsonTypeInfo typeInfo) =>
+            (typeInfo.Type.IsAbstract || typeInfo.Type.IsInterface)
+            && typeInfo.Kind == JsonTypeInfoKind.Object
+            && typeInfo.PolymorphismOptions == null;
+
+        bool TryGetTypeInfo(Type type, out JsonTypeInfo typeInfo)
+        {
+            try
+            {
+                typeInfo = options.GetTypeInfo(type);
+                return true;
+            }
+            catch (Exception exception)
+            {
+                AddContractError(type, exception);
+                typeInfo = null;
+                return false;
+            }
+        }
+
+        void AddContractError(Type type, Exception exception) =>
+            Errors.Add(new Exception($"Saga '{sagaType.FullName}' stores new instances with System.Text.Json, but System.Text.Json cannot build a contract for '{type.FullName}': {exception.Message}", exception));
+
+        string MissingTypeInfoMessage(Type sagaDataType, bool typeInfoResolverSupplied)
+        {
+            var message = $"Saga '{sagaType.FullName}' stores new instances with System.Text.Json, but the System.Text.Json options have no type information for the saga data type '{sagaDataType.FullName}'.";
+            return typeInfoResolverSupplied
+                ? $"{message} Add [JsonSerializable(typeof({sagaDataType.FullName}))] to the JsonSerializerContext passed to SagaSettings().SystemTextJsonOptions(...)."
+                : $"{message} Reflection-based serialization is disabled, which is the default for trimmed and Native AOT applications. Add [JsonSerializable(typeof({sagaDataType.FullName}))] to a JsonSerializerContext and pass options that use it to SagaSettings().SystemTextJsonOptions(...).";
+        }
+
+        static string DeclaringTypeName(JsonPropertyInfo property) => property.DeclaringType.FullName;
+
+        static string MemberName(JsonPropertyInfo property) => property.AttributeProvider is MemberInfo member ? member.Name : property.Name;
+    }
+}
