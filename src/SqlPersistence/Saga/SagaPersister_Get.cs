@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Collections.Generic;
 using System.Data;
 using System.Data.Common;
 using System.Threading;
@@ -92,26 +91,24 @@ partial class SagaPersister
                 var sagaTypeVersionString = await dataReader.GetFieldValueAsync<string>(1, cancellationToken).ConfigureAwait(false);
                 var sagaTypeVersion = Version.Parse(sagaTypeVersionString);
                 var concurrency = await dataReader.GetFieldValueAsync<int>(2, cancellationToken).ConfigureAwait(false);
-                ReadMetadata(dataReader, out var originator, out var originalMessageId);
+                var metadata = ReadMetadata(dataReader);
                 using (var textReader = dataReader.GetTextReader(4))
                 {
                     var sagaData = sagaInfo.FromString<TSagaData>(textReader, sagaTypeVersion);
                     sagaData.Id = id;
-                    sagaData.Originator = originator;
-                    sagaData.OriginalMessageId = originalMessageId;
+                    sagaData.Originator = metadata.Originator;
+                    sagaData.OriginalMessageId = metadata.OriginalMessageId;
                     return new Concurrency<TSagaData>(sagaData, concurrency);
                 }
             }
         }
     }
 
-    static void ReadMetadata(DbDataReader dataReader, out string originator, out string originalMessageId)
+    static StoredSagaMetadata ReadMetadata(DbDataReader dataReader)
     {
         using (var textReader = dataReader.GetTextReader(3))
         {
-            var metadata = Serializer.Deserialize<Dictionary<string, string>>(textReader);
-            metadata.TryGetValue("Originator", out originator);
-            metadata.TryGetValue("OriginalMessageId", out originalMessageId);
+            return StoredSagaMetadata.Deserialize(textReader);
         }
     }
 

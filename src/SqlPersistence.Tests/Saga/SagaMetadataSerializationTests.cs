@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text.Json;
 using NServiceBus.Persistence.Sql;
 using NUnit.Framework;
 
@@ -106,5 +107,225 @@ public class SagaMetadataSerializationTests
         Assert.That(Normalize(text), Is.EqualTo("{\n  \"OriginalMessageId\": \"a\\\"b\\\\c\\nd<>&'+`é😀\\u0085\\u2028\\u0001\",\n  \"Originator\": \"\"\n}"));
     }
 
+    [TestCaseSource(nameof(ReadableByBothReaders))]
+    public void NewReaderReadsText(string json, string originator, string originalMessageId)
+    {
+        var metadata = StoredSagaMetadata.Deserialize(new StringReader(json));
+
+        Assert.That(metadata, Is.EqualTo(new StoredSagaMetadata(originator, originalMessageId)));
+    }
+
+    [TestCase("{\"Other\":{\"a\":[1,{\"b\":null}],\"c\":\"d\"},\"Originator\":\"o\"}", "o", null)]
+    [TestCase("{\"Other\":[1,2,[3]],\"OriginalMessageId\":\"id\"}", null, "id")]
+    [TestCase("{\n  \"Other\": {\n    \"Originator\": \"nested\"\n  },\n  \"Originator\": \"o\"\n}", "o", null)]
+    public void NewReaderSkipsUnknownKeysWithObjectOrArrayValuesThatReleasedReadersReject(string json, string originator, string originalMessageId)
+    {
+        var metadata = StoredSagaMetadata.Deserialize(new StringReader(json));
+
+        Assert.That(metadata, Is.EqualTo(new StoredSagaMetadata(originator, originalMessageId)));
+        Assert.Throws<SerializationException>(() => ReleasedNewtonsoftSerializer.Deserialize<Dictionary<string, string>>(new StringReader(json)));
+    }
+
+    [TestCase("{\"Originator\":{}}")]
+    [TestCase("{\"OriginalMessageId\":[\"a\"]}")]
+    [TestCase("[]")]
+    [TestCase("\"text\"")]
+    [TestCase("1")]
+    [TestCase("{\"Originator\":\"o\"")]
+    [TestCase("{\"Originator\":")]
+    [TestCase("{\"Origin")]
+    [TestCase("{\"Other\":{\"a\":1,\"Originator\":\"o\"}")]
+    [TestCase("\uFEFF{\"Originator\":\"o\"}")]
+    [TestCase("{\"Originator\":\"\\x\"}")]
+    [TestCase("{\"Originator\":\"o\" \"Other\":\"x\"}")]
+    [TestCase("null")]
+    [TestCase("")]
+    [TestCase("   ")]
+    public void NewReaderThrowsSerializationExceptionForCorruptText(string json)
+    {
+        Assert.Throws<SerializationException>(() => StoredSagaMetadata.Deserialize(new StringReader(json)));
+    }
+
+    [TestCase("{'Originator':'o'}")]
+    [TestCase("{Originator:\"o\"}")]
+    [TestCase("{\"Originator\":NaN}")]
+    [TestCase("{\"Originator\":0x10}")]
+    [TestCase("{\"Originator\":01}")]
+    [TestCase("{\"Originator\":.5}")]
+    [TestCase("{\"Originator\":\"a\tb\"}")]
+    public void NewReaderRejectsTextThatIsNotStandardJsonThatReleasedReadersAccept(string json)
+    {
+        Assert.DoesNotThrow(() => ReleasedNewtonsoftSerializer.Deserialize<Dictionary<string, string>>(new StringReader(json)));
+        Assert.Throws<SerializationException>(() => StoredSagaMetadata.Deserialize(new StringReader(json)));
+    }
+
+    [TestCase(1)]
+    [TestCase(7)]
+    public void NewReaderReadsFromReadersThatReturnFewCharactersPerRead(int charactersPerRead)
+    {
+        var json = "{\n  \"OriginalMessageId\": \"Zürich 😀\",\n  \"Originator\": \"o\"\n}" + new string(' ', 5000);
+
+        var metadata = StoredSagaMetadata.Deserialize(new TrickleReader(json, charactersPerRead));
+
+        Assert.That(metadata, Is.EqualTo(new StoredSagaMetadata("o", "Zürich 😀")));
+    }
+
+    [Test]
+    public void NewReaderThrowsSerializationExceptionWhenTheReaderFails()
+    {
+        var exception = Assert.Throws<SerializationException>(() => StoredSagaMetadata.Deserialize(new ThrowingReader()));
+
+        Assert.That(exception.InnerException, Is.TypeOf<IOException>());
+    }
+
+    static IEnumerable<TestCaseData> MetadataValues()
+    {
+        yield return new TestCaseData(null, null).SetName("no values");
+        yield return new TestCaseData("theOriginator", null).SetName("originator only");
+        yield return new TestCaseData(null, "theOriginalMessageId").SetName("original message id only");
+        yield return new TestCaseData("theOriginator", "theOriginalMessageId").SetName("both values");
+        yield return new TestCaseData("", "").SetName("empty values");
+        yield return new TestCaseData("Sales@[dbo]@[nservicebus]", "7a1b2c3d-0000-4000-8000-000000000000\\7a1b2c3d-0000-4000-8000-000000000001").SetName("typical addresses and ids");
+        yield return new TestCaseData("a\"b\\c\nd\te", "a\u0001b\u001fc").SetName("quote, backslash and control characters");
+        yield return new TestCaseData("<a href='x'>&amp;</a> a+b `c`", "x < y > z").SetName("HTML-sensitive characters");
+        yield return new TestCaseData("Zürich äöü 日本語 ಠ_ಠ", "\u00a0\u3000\u0085\u2028\u2029\ufeff").SetName("non-ASCII characters");
+        yield return new TestCaseData("😀 family 👨‍👩‍👧", "a😀").SetName("emoji");
+    }
+
+    [TestCaseSource(nameof(MetadataValues))]
+    public void ReleasedReaderReadsTextWrittenByNewWriter(string originator, string originalMessageId)
+    {
+        var json = new StoredSagaMetadata(originator, originalMessageId).Serialize();
+
+        var metadata = ReleasedNewtonsoftSerializer.Deserialize<Dictionary<string, string>>(new StringReader(json));
+
+        metadata.TryGetValue("Originator", out var actualOriginator);
+        metadata.TryGetValue("OriginalMessageId", out var actualOriginalMessageId);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(actualOriginator, Is.EqualTo(originator));
+            Assert.That(actualOriginalMessageId, Is.EqualTo(originalMessageId));
+            Assert.That(metadata, Has.Count.EqualTo((originator != null ? 1 : 0) + (originalMessageId != null ? 1 : 0)));
+        }
+    }
+
+    [TestCaseSource(nameof(MetadataValues))]
+    public void NewReaderReadsTextWrittenByReleasedWriter(string originator, string originalMessageId)
+    {
+        var json = ReleasedNewtonsoftSerializer.Serialize(ToDictionary(originator, originalMessageId));
+
+        var metadata = StoredSagaMetadata.Deserialize(new StringReader(json));
+
+        Assert.That(metadata, Is.EqualTo(new StoredSagaMetadata(originator, originalMessageId)));
+    }
+
+    [TestCaseSource(nameof(MetadataValues))]
+    public void NewReaderReadsTextWrittenByNewWriter(string originator, string originalMessageId)
+    {
+        var json = new StoredSagaMetadata(originator, originalMessageId).Serialize();
+
+        var metadata = StoredSagaMetadata.Deserialize(new StringReader(json));
+
+        Assert.That(metadata, Is.EqualTo(new StoredSagaMetadata(originator, originalMessageId)));
+    }
+
+    [TestCaseSource(nameof(MetadataValues))]
+    public void NewWriterWritesTheSameDocumentAsTheReleasedWriter(string originator, string originalMessageId)
+    {
+        var released = ReleasedNewtonsoftSerializer.Serialize(ToDictionary(originator, originalMessageId));
+
+        var json = new StoredSagaMetadata(originator, originalMessageId).Serialize();
+
+        using var releasedDocument = JsonDocument.Parse(released);
+        using var newDocument = JsonDocument.Parse(json);
+        Assert.That(Flatten(newDocument), Is.EqualTo(Flatten(releasedDocument)));
+    }
+
+    [Test]
+    public void NewWriterWritesCompactTextWithBothKeys()
+    {
+        var json = new StoredSagaMetadata("theOriginator", "theOriginalMessageId").Serialize();
+
+        Assert.That(json, Is.EqualTo("{\"OriginalMessageId\":\"theOriginalMessageId\",\"Originator\":\"theOriginator\"}"));
+    }
+
+    [Test]
+    public void NewWriterOmitsNullValuesButWritesEmptyValues()
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(new StoredSagaMetadata(null, null).Serialize(), Is.EqualTo("{}"));
+            Assert.That(new StoredSagaMetadata("o", null).Serialize(), Is.EqualTo("{\"Originator\":\"o\"}"));
+            Assert.That(new StoredSagaMetadata(null, "id").Serialize(), Is.EqualTo("{\"OriginalMessageId\":\"id\"}"));
+            Assert.That(new StoredSagaMetadata("", "").Serialize(), Is.EqualTo("{\"OriginalMessageId\":\"\",\"Originator\":\"\"}"));
+        }
+    }
+
+    [Test]
+    public void NewWriterEscapesHtmlSensitiveAsciiAndKeepsNonAsciiTextAsIs()
+    {
+        var json = new StoredSagaMetadata("a\"b\\c\nd<>&'+`é😀\u0085\u2028\u0001\u007f", "").Serialize();
+
+        Assert.That(json, Is.EqualTo("{\"OriginalMessageId\":\"\",\"Originator\":\"a\\\"b\\\\c\\nd\\u003C\\u003E\\u0026\\u0027\\u002B\\u0060é😀\\u0085\\u2028\\u0001\u007f\"}"));
+    }
+
+    [Test]
+    public void NewWriterNeverEscapesNonAsciiCharactersThatPostgreSqlRejectsInNonUtf8Databases()
+    {
+        var json = new StoredSagaMetadata("a\u00a0b\u0080\u009f\u3000\u00e4\ufeff\U0001F600", "x").Serialize();
+
+        Assert.That(json, Does.Not.Contain("\\u00a0").And.Not.Contain("\\u3000").And.Not.Contain("\\u0080").And.Not.Contain("\\u00e4"));
+    }
+
+    [Test]
+    public void NewWriterWritesLoneSurrogatesAsReplacementCharacters()
+    {
+        var json = new StoredSagaMetadata("a\ud800b", null).Serialize();
+
+        Assert.That(json, Is.EqualTo("{\"Originator\":\"a\ufffdb\"}"));
+    }
+
+    static Dictionary<string, string> ToDictionary(string originator, string originalMessageId)
+    {
+        var metadata = new Dictionary<string, string>();
+        if (originalMessageId != null)
+        {
+            metadata.Add("OriginalMessageId", originalMessageId);
+        }
+        if (originator != null)
+        {
+            metadata.Add("Originator", originator);
+        }
+        return metadata;
+    }
+
+    static string Flatten(JsonDocument document)
+    {
+        var parts = new List<string>();
+        foreach (var property in document.RootElement.EnumerateObject())
+        {
+            parts.Add($"{property.Name}={property.Value.GetString()}");
+        }
+        return string.Join("|", parts);
+    }
+
     static string Normalize(string text) => text.Replace("\r\n", "\n");
+
+    sealed class TrickleReader(string text, int charactersPerRead) : TextReader
+    {
+        int position;
+
+        public override int Read(char[] buffer, int index, int count)
+        {
+            var length = Math.Min(Math.Min(count, charactersPerRead), text.Length - position);
+            text.CopyTo(position, buffer, index, length);
+            position += length;
+            return length;
+        }
+    }
+
+    sealed class ThrowingReader : TextReader
+    {
+        public override int Read(char[] buffer, int index, int count) => throw new IOException("Connection lost");
+    }
 }
