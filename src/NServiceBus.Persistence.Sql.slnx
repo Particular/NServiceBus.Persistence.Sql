@@ -11,6 +11,9 @@
     <Project Path="ScriptBuilder.Tests/ScriptBuilder.Tests.csproj" />
     <Project Path="ScriptBuilderTask.Tests.Target/ScriptBuilderTask.Tests.Target.csproj" />
     <Project Path="ScriptBuilderTask.Tests/ScriptBuilderTask.Tests.csproj" />
+    <Project Path="SqlPersistence.CompatibilityHarness/Released908/SqlPersistence.CompatibilityHarness.Released908.csproj" />
+    <Project Path="SqlPersistence.CompatibilityHarness/Released911/SqlPersistence.CompatibilityHarness.Released911.csproj" />
+    <Project Path="SqlPersistence.CompatibilityHarness/SqlPersistence.CompatibilityHarness.csproj" />
     <Project Path="SqlPersistence.PersistenceTests/SqlPersistence.PersistenceTests.csproj" />
     <Project Path="SqlPersistence.ReflectionDisabledTests/SqlPersistence.ReflectionDisabledTests.csproj" />
     <Project Path="SqlPersistence.Tests/SqlPersistence.Tests.csproj" />

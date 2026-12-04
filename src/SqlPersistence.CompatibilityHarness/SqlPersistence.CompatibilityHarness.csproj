@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <SqlPersistenceSource>Project</SqlPersistenceSource>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Released*/**</DefaultItemExcludes>
+  </PropertyGroup>
+
+  <Import Project="CompatibilityHarness.props" />
+
+</Project>
