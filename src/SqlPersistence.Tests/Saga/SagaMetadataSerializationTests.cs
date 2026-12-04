@@ -285,6 +285,96 @@ public class SagaMetadataSerializationTests
         Assert.That(json, Is.EqualTo("{\"Originator\":\"a\ufffdb\"}"));
     }
 
+    [TestCaseSource(nameof(MetadataValues))]
+    public void ReleasedReaderReadsTextWithADataFormatMarker(string originator, string originalMessageId)
+    {
+        var json = new StoredSagaMetadata(originator, originalMessageId, "SystemTextJson:1").Serialize();
+
+        var metadata = ReleasedNewtonsoftSerializer.Deserialize<Dictionary<string, string>>(new StringReader(json));
+
+        metadata.TryGetValue("Originator", out var actualOriginator);
+        metadata.TryGetValue("OriginalMessageId", out var actualOriginalMessageId);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(actualOriginator, Is.EqualTo(originator));
+            Assert.That(actualOriginalMessageId, Is.EqualTo(originalMessageId));
+            Assert.That(metadata["DataFormat"], Is.EqualTo("SystemTextJson:1"));
+        }
+    }
+
+    [TestCaseSource(nameof(MetadataValues))]
+    public void NewReaderReadsTextWithADataFormatMarkerWrittenByNewWriter(string originator, string originalMessageId)
+    {
+        var json = new StoredSagaMetadata(originator, originalMessageId, "SystemTextJson:12").Serialize();
+
+        var metadata = StoredSagaMetadata.Deserialize(new StringReader(json));
+
+        Assert.That(metadata, Is.EqualTo(new StoredSagaMetadata(originator, originalMessageId, "SystemTextJson:12")));
+    }
+
+    [Test]
+    public void NewWriterWritesTheDataFormatMarkerAsAStringAfterTheOtherKeys()
+    {
+        var json = new StoredSagaMetadata("theOriginator", "theOriginalMessageId", "SystemTextJson:1").Serialize();
+
+        using var document = JsonDocument.Parse(json);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(json, Is.EqualTo("{\"OriginalMessageId\":\"theOriginalMessageId\",\"Originator\":\"theOriginator\",\"DataFormat\":\"SystemTextJson:1\"}"));
+            Assert.That(document.RootElement.GetProperty("DataFormat").ValueKind, Is.EqualTo(JsonValueKind.String));
+        }
+    }
+
+    [Test]
+    public void NewWriterWritesOnlyTheDataFormatMarkerWithoutOtherValues()
+    {
+        Assert.That(new StoredSagaMetadata(null, null, "SystemTextJson:1").Serialize(), Is.EqualTo("{\"DataFormat\":\"SystemTextJson:1\"}"));
+    }
+
+    [TestCaseSource(nameof(MetadataValues))]
+    public void NewWriterWritesNoDataFormatKeyWithoutAMarker(string originator, string originalMessageId)
+    {
+        var json = new StoredSagaMetadata(originator, originalMessageId, null).Serialize();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(json, Is.EqualTo(new StoredSagaMetadata(originator, originalMessageId).Serialize()));
+            Assert.That(json, Does.Not.Contain("DataFormat"));
+        }
+    }
+
+    [TestCase("{\"DataFormat\":\"SystemTextJson:1\"}", "SystemTextJson:1")]
+    [TestCase("{\"DataFormat\":\"\"}", "")]
+    [TestCase("{\"DataFormat\":42}", "42")]
+    [TestCase("{\"DataFormat\":true}", "true")]
+    [TestCase("{\"DataFormat\":null}", null)]
+    [TestCase("{\"DataFormat\":{\"a\":[1,{\"b\":null}]}}", "{\"a\":[1,{\"b\":null}]}")]
+    [TestCase("{\"DataFormat\":[\"SystemTextJson:1\"]}", "[\"SystemTextJson:1\"]")]
+    [TestCase("{\"DataFormat\": { } }", "{ }")]
+    [TestCase("{\"Data\\u0046ormat\":\"SystemTextJson:1\"}", "SystemTextJson:1")]
+    [TestCase("{\"dataformat\":\"SystemTextJson:1\"}", null)]
+    [TestCase("{\"DataFormat\":\"first\",\"DataFormat\":\"last\"}", "last")]
+    public void NewReaderReadsTheDataFormatValue(string json, string expected)
+    {
+        Assert.That(StoredSagaMetadata.Deserialize(new StringReader(json)).DataFormat, Is.EqualTo(expected));
+    }
+
+    [TestCase("{\"Other\":{\"DataFormat\":\"x\"},\"DataFormat\":\"SystemTextJson:2\",\"Originator\":\"o\",\"Count\":3}")]
+    [TestCase("{\"DataFormat\": \"SystemTextJson:2\", \"Originator\": \"o\", \"Unknown\": [1, 2]}")]
+    [TestCase("{\n  \"Originator\": \"o\",\n  \"Extra\": null,\n  \"DataFormat\": \"SystemTextJson:2\"\n}")]
+    public void NewReaderIgnoresUnknownKeysAroundTheDataFormatMarker(string json)
+    {
+        var metadata = StoredSagaMetadata.Deserialize(new StringReader(json));
+
+        Assert.That(metadata, Is.EqualTo(new StoredSagaMetadata("o", null, "SystemTextJson:2")));
+    }
+
+    [Test]
+    public void NewReaderThrowsSerializationExceptionForATruncatedDataFormatValue()
+    {
+        Assert.Throws<SerializationException>(() => StoredSagaMetadata.Deserialize(new StringReader("{\"DataFormat\":{\"a\":1")));
+    }
+
     static Dictionary<string, string> ToDictionary(string originator, string originalMessageId)
     {
         var metadata = new Dictionary<string, string>();

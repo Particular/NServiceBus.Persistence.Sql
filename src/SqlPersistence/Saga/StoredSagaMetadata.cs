@@ -3,7 +3,7 @@ using System.IO;
 using System.Text;
 using System.Text.Json;
 
-readonly record struct StoredSagaMetadata(string Originator, string OriginalMessageId)
+readonly record struct StoredSagaMetadata(string Originator, string OriginalMessageId, string DataFormat = null)
 {
     static readonly JsonWriterOptions WriterOptions = new() { Encoder = NonAsciiPreservingJavaScriptEncoder.Instance };
     static readonly JsonReaderOptions ReaderOptions = new() { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
@@ -25,6 +25,10 @@ readonly record struct StoredSagaMetadata(string Originator, string OriginalMess
         {
             writer.WriteString("Originator"u8, Originator);
         }
+        if (DataFormat != null)
+        {
+            writer.WriteString("DataFormat"u8, DataFormat);
+        }
         writer.WriteEndObject();
     }
 
@@ -38,6 +42,7 @@ readonly record struct StoredSagaMetadata(string Originator, string OriginalMess
 
         string originator = null;
         string originalMessageId = null;
+        string dataFormat = null;
         while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
         {
             if (reader.ValueTextEquals("Originator"u8))
@@ -48,6 +53,10 @@ readonly record struct StoredSagaMetadata(string Originator, string OriginalMess
             {
                 originalMessageId = ReadValue(ref reader);
             }
+            else if (reader.ValueTextEquals("DataFormat"u8))
+            {
+                dataFormat = ReadDataFormat(ref reader, utf8);
+            }
             else
             {
                 reader.Read();
@@ -55,13 +64,32 @@ readonly record struct StoredSagaMetadata(string Originator, string OriginalMess
             }
         }
 
-        return new StoredSagaMetadata(originator, originalMessageId);
+        return new StoredSagaMetadata(originator, originalMessageId, dataFormat);
+    }
+
+    // An object or array value is returned as its JSON text, so the marker evaluation reports it as malformed instead of failing the whole document.
+    static string ReadDataFormat(ref Utf8JsonReader reader, ReadOnlySpan<byte> utf8)
+    {
+        reader.Read();
+        if (reader.TokenType is not (JsonTokenType.StartObject or JsonTokenType.StartArray))
+        {
+            return ReadCurrentValue(ref reader);
+        }
+
+        var start = (int)reader.TokenStartIndex;
+        reader.Skip();
+        return Encoding.UTF8.GetString(utf8[start..(int)reader.BytesConsumed]);
     }
 
     // Numbers and booleans are returned as text because the Newtonsoft.Json reader of released versions coerces them to strings.
     static string ReadValue(ref Utf8JsonReader reader)
     {
         reader.Read();
+        return ReadCurrentValue(ref reader);
+    }
+
+    static string ReadCurrentValue(ref Utf8JsonReader reader)
+    {
         var tokenType = reader.TokenType;
         if (tokenType == JsonTokenType.String)
         {

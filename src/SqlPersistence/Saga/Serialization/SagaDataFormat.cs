@@ -1,0 +1,5 @@
+enum SagaDataFormat
+{
+    NewtonsoftJson,
+    SystemTextJson
+}
