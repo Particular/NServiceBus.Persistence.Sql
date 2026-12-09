@@ -5,6 +5,7 @@ namespace SqlServerMicrosoftData
     using System.Data.Common;
     using System.Linq;
     using System.Threading.Tasks;
+    using System.Transactions;
     using Microsoft.Data.SqlClient;
     using NServiceBus.Persistence.Sql.ScriptBuilder;
     using NUnit.Framework;
@@ -26,6 +27,32 @@ namespace SqlServerMicrosoftData
         protected override Func<string, DbConnection> GetConnection()
         {
             return x => MsSqlMicrosoftDataClientConnectionBuilder.Build();
+        }
+
+        // https://github.com/Particular/NServiceBus.Persistence.Sql/issues/2221
+        [Test]
+        public async Task Cleanup_succeeds_when_the_pooled_session_was_left_at_serializable()
+        {
+            // A pool of one session, so the cleanup is guaranteed to reuse the session the scope used
+            var connectionString = new SqlConnectionStringBuilder(MsSqlMicrosoftDataClientConnectionBuilder.Build().ConnectionString)
+            {
+                MaxPoolSize = 1,
+                ApplicationName = nameof(Cleanup_succeeds_when_the_pooled_session_was_left_at_serializable)
+            }.ConnectionString;
+            var persister = Setup(Schema, () => new SqlConnection(connectionString));
+            await Store(0, persister);
+
+            // A default TransactionScope is Serializable, and SqlClient does not reset the isolation level when the session goes back to the pool
+            using (var scope = new TransactionScope())
+            using (var connection = new SqlConnection(connectionString))
+            {
+                connection.Open();
+                scope.Complete();
+            }
+
+            await persister.RemoveEntriesOlderThan(DateTime.UtcNow.AddMinutes(1));
+
+            Assert.That(await persister.Get("MessageId0", null), Is.Null);
         }
 
         [Test]
