@@ -12,6 +12,7 @@ using Newtonsoft.Json;
 using NServiceBus.Extensibility;
 using NServiceBus.Outbox;
 using NServiceBus.Persistence;
+using NServiceBus.Persistence.Sql;
 using NServiceBus.Persistence.Sql.ScriptBuilder;
 using NServiceBus.Sagas;
 using NServiceBus.Transport;
@@ -38,6 +39,7 @@ public partial class PersistenceTestsConfiguration
     static PersistenceTestsConfiguration()
     {
         var variants = new List<object>();
+        var systemTextJsonSagaVariants = new List<object>();
 
         var sqlServerConnectionString = Environment.GetEnvironmentVariable("SQLServerConnectionString");
         if (!string.IsNullOrWhiteSpace(sqlServerConnectionString))
@@ -49,31 +51,34 @@ public partial class PersistenceTestsConfiguration
             command.CommandText = $"ALTER DATABASE {connection.Database} SET ALLOW_SNAPSHOT_ISOLATION ON";
             _ = command.ExecuteNonQuery();
 
-            RegisterVariants(variants, DatabaseEngine.MsSqlServer);
+            RegisterVariants(variants, systemTextJsonSagaVariants, DatabaseEngine.MsSqlServer);
         }
 
         var postgresConnectionString = Environment.GetEnvironmentVariable("PostgreSqlConnectionString");
         if (!string.IsNullOrWhiteSpace(postgresConnectionString))
         {
-            RegisterVariants(variants, DatabaseEngine.Postgres);
+            RegisterVariants(variants, systemTextJsonSagaVariants, DatabaseEngine.Postgres);
         }
 
         if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("MySQLConnectionString")))
         {
-            RegisterVariants(variants, DatabaseEngine.MySql);
+            RegisterVariants(variants, systemTextJsonSagaVariants, DatabaseEngine.MySql);
         }
 
         if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OracleConnectionString")))
         {
-            RegisterVariants(variants, DatabaseEngine.Oracle);
+            RegisterVariants(variants, systemTextJsonSagaVariants, DatabaseEngine.Oracle);
         }
 
-        SagaVariants = [.. variants];
+        SagaVariants = [.. variants, .. systemTextJsonSagaVariants];
         OutboxVariants = [.. variants];
     }
 
-    static void RegisterVariants(List<object> variants, DatabaseEngine databaseEngine)
+    static void RegisterVariants(List<object> variants, List<object> systemTextJsonSagaVariants, DatabaseEngine databaseEngine)
     {
+        // One isolation level is enough to run the shared saga tests through the System.Text.Json saga data path.
+        systemTextJsonSagaVariants.Add(CreateVariant(databaseEngine, TransactionMode.Ado(IsolationLevel.ReadCommitted), newSagaInstanceSerializer: SagaDataSerializer.SystemTextJson));
+
         foreach (var adoIsolationLevel in databaseEngine.SupportedAdoIsolationLevels)
         {
             variants.Add(CreateVariant(databaseEngine, TransactionMode.Ado(adoIsolationLevel)));
@@ -89,9 +94,10 @@ public partial class PersistenceTestsConfiguration
     // to take pessimistic outbox locking into account - https://github.com/Particular/NServiceBus/issues/7237
     static TestFixtureData CreateVariant(DatabaseEngine databaseEngine,
         TransactionMode transactionMode,
-        OutboxLockMode outboxLockMode = OutboxLockMode.Optimistic
+        OutboxLockMode outboxLockMode = OutboxLockMode.Optimistic,
+        SagaDataSerializer newSagaInstanceSerializer = SagaDataSerializer.Default
     ) =>
-        new(new TestVariant(new SqlTestVariant(databaseEngine, transactionMode, outboxLockMode)));
+        new(new TestVariant(new SqlTestVariant(databaseEngine, transactionMode, outboxLockMode, newSagaInstanceSerializer)));
 
     public Task Configure(CancellationToken cancellationToken = default)
     {
@@ -112,7 +118,10 @@ public partial class PersistenceTestsConfiguration
             TablePrefix,
             dialect,
             SagaMetadataCollection,
-            sagaName => SagaTableSuffix(buildDialect, sagaName));
+            sagaName => SagaTableSuffix(buildDialect, sagaName),
+            serialization: variant.NewSagaInstanceSerializer == SagaDataSerializer.Default
+                ? null
+                : SagaSerializationSettings.Create(null, variant.NewSagaInstanceSerializer, null));
 
         var connectionManager = new ConnectionManager(ConnectionFactory);
         SagaIdGenerator = new DefaultSagaIdGenerator();

@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Data;
 using System.Data.Common;
 using System.Linq;
 using System.Threading;
@@ -15,7 +16,7 @@ using NServiceBus.Transport;
 using NUnit.Framework;
 using Particular.Approvals;
 
-public abstract class SagaPersisterTests
+public abstract partial class SagaPersisterTests
 {
     BuildSqlDialect sqlDialect;
     string schema;
@@ -1318,6 +1319,204 @@ public abstract class SagaPersisterTests
         }
     }
 
+    [Test]
+    public async Task GetReadsReleasedMetadata()
+    {
+        var metadata = ReleasedNewtonsoftSerializer.Serialize(new Dictionary<string, string>
+        {
+            ["OriginalMessageId"] = "id \"q\" \\ \n <>&'+` Zürich 😀",
+            ["Originator"] = "Sales@[dbo]@[nservicebus] ಠ_ಠ"
+        });
+
+        var result = await InsertAndGet("MetaReleased", metadata);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.OriginalMessageId, Is.EqualTo("id \"q\" \\ \n <>&'+` Zürich 😀"));
+            Assert.That(result.Originator, Is.EqualTo("Sales@[dbo]@[nservicebus] ಠ_ಠ"));
+        }
+    }
+
+    [Test]
+    public async Task GetReadsUnknownMetadataKeys()
+    {
+        const string metadata = """{"Other":{"a":[1,{"b":null}]},"List":[1,2],"Number":42,"OriginalMessageId":"theOriginalMessageId","Originator":"theOriginator"}""";
+
+        var result = await InsertAndGet("MetaUnknownKeys", metadata);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.OriginalMessageId, Is.EqualTo("theOriginalMessageId"));
+            Assert.That(result.Originator, Is.EqualTo("theOriginator"));
+        }
+    }
+
+    [Test]
+    public async Task GetReadsEmptyMetadata()
+    {
+        var result = await InsertAndGet("MetaEmpty", "{}");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.OriginalMessageId, Is.Null);
+            Assert.That(result.Originator, Is.Null);
+        }
+    }
+
+    [Test]
+    public async Task GetThrowsForCorruptMetadata()
+    {
+        var endpointName = "MetaCorrupt";
+        var id = Guid.NewGuid();
+
+        await Insert(endpointName, id, "{\"Originator\":{}}");
+
+        Assert.ThrowsAsync<SerializationException>(async () => await Get(endpointName, id));
+    }
+
+    [Test]
+    public async Task SavedMetadataIsReadByReleased()
+    {
+        var endpointName = "MetaSaved";
+        var id = Guid.NewGuid();
+        var sagaData = NewSagaData(id);
+        sagaData.OriginalMessageId = "id \"q\" \\ \n <>&'+` Zürich 😀";
+        sagaData.Originator = "Sales@[dbo]@[nservicebus] ಠ_ಠ";
+        PrepareTable(endpointName);
+
+        await Save(endpointName, sagaData);
+        var metadata = await ReadStoredMetadata(endpointName, id);
+
+        Assert.That(metadata, Is.EqualTo(new Dictionary<string, string>
+        {
+            ["OriginalMessageId"] = "id \"q\" \\ \n <>&'+` Zürich 😀",
+            ["Originator"] = "Sales@[dbo]@[nservicebus] ಠ_ಠ"
+        }));
+        var result = await Get(endpointName, id);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.OriginalMessageId, Is.EqualTo(sagaData.OriginalMessageId));
+            Assert.That(result.Originator, Is.EqualTo(sagaData.Originator));
+        }
+    }
+
+    [Test]
+    public async Task SavedEmptyMetadataIsReadByReleased()
+    {
+        var endpointName = "MetaSavedEmpty";
+        var id = Guid.NewGuid();
+        PrepareTable(endpointName);
+
+        await Save(endpointName, NewSagaData(id));
+        var metadata = await ReadStoredMetadata(endpointName, id);
+        var result = await Get(endpointName, id);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(metadata, Is.Empty);
+            Assert.That(result.OriginalMessageId, Is.Null);
+            Assert.That(result.Originator, Is.Null);
+        }
+    }
+
+    static SagaWithCorrelation.SagaData NewSagaData(Guid id) => new()
+    {
+        Id = id,
+        SimpleProperty = "theSimpleProperty",
+        CorrelationProperty = "theCorrelationProperty"
+    };
+
+    void PrepareTable(string endpointName) => DropAndCreate(
+        new SagaDefinition(
+            tableSuffix: "SagaWithCorrelation",
+            name: "SagaWithCorrelation",
+            correlationProperty: new CorrelationProperty(name: "CorrelationProperty", type: CorrelationPropertyType.String)),
+        endpointName,
+        schema);
+
+    async Task<SagaWithCorrelation.SagaData> InsertAndGet(string endpointName, string metadata, CancellationToken cancellationToken = default)
+    {
+        var id = Guid.NewGuid();
+        await Insert(endpointName, id, metadata, cancellationToken);
+        return await Get(endpointName, id, cancellationToken);
+    }
+
+    async Task Insert(string endpointName, Guid id, string metadata, CancellationToken cancellationToken = default)
+    {
+        PrepareTable(endpointName);
+        var sagaData = NewSagaData(id);
+        var (_, infoCache, dialect) = SetUp(endpointName, schema);
+        var sagaInfo = infoCache.GetInfo(typeof(SagaWithCorrelation.SagaData));
+
+        using (var connection = dbConnection())
+        {
+            connection.Open();
+            using (var command = dialect.CreateCommand(connection))
+            {
+                command.CommandText = sagaInfo.SaveCommand;
+                command.AddParameter("Id", id);
+                command.AddParameter("Metadata", metadata);
+                command.AddJsonParameter("Data", dialect.BuildSagaData(command, sagaInfo, sagaData, SagaDataFormat.NewtonsoftJson));
+                command.AddParameter("PersistenceVersion", StaticVersions.PersistenceVersion);
+                command.AddParameter("SagaTypeVersion", sagaInfo.CurrentVersion);
+                command.AddParameter("CorrelationId", sagaData.CorrelationProperty);
+                await command.ExecuteNonQueryEx(cancellationToken);
+            }
+        }
+    }
+
+    async Task Save(string endpointName, SagaWithCorrelation.SagaData sagaData, CancellationToken cancellationToken = default)
+    {
+        var (persister, infoCache, dialect) = SetUp(endpointName, schema);
+        using (var connection = dbConnection())
+        using (var storageSession = new StorageSession(new FakeConnectionManager(connection), infoCache, dialect))
+        {
+            await storageSession.Open(null, cancellationToken);
+            await persister.Save(sagaData, storageSession, sagaData.CorrelationProperty, cancellationToken);
+            await storageSession.CompleteAsync(cancellationToken);
+        }
+    }
+
+    async Task<SagaWithCorrelation.SagaData> Get(string endpointName, Guid id, CancellationToken cancellationToken = default)
+    {
+        var (persister, infoCache, dialect) = SetUp(endpointName, schema);
+        using (var connection = dbConnection())
+        using (var storageSession = new StorageSession(new FakeConnectionManager(connection), infoCache, dialect))
+        {
+            await storageSession.Open(null, cancellationToken);
+            return (await persister.Get<SagaWithCorrelation.SagaData>(id, storageSession, cancellationToken)).Data;
+        }
+    }
+
+    async Task<Dictionary<string, string>> ReadStoredMetadata(string endpointName, Guid id, CancellationToken cancellationToken = default)
+    {
+        var (_, infoCache, dialect) = SetUp(endpointName, schema);
+        var sagaInfo = infoCache.GetInfo(typeof(SagaWithCorrelation.SagaData));
+
+        using (var connection = dbConnection())
+        {
+            connection.Open();
+            using (var transaction = connection.BeginTransaction())
+            using (var command = dialect.CreateCommand(connection))
+            {
+                command.Transaction = transaction;
+                command.CommandText = sagaInfo.GetBySagaIdCommand;
+                command.AddParameter("Id", id);
+                using (var dataReader = await command.ExecuteReaderAsync(CommandBehavior.SingleRow | CommandBehavior.SequentialAccess, cancellationToken))
+                {
+                    Assert.That(await dataReader.ReadAsync(cancellationToken), Is.True);
+                    _ = await dataReader.GetGuidAsync(0, cancellationToken: cancellationToken);
+                    _ = await dataReader.GetFieldValueAsync<string>(1, cancellationToken);
+                    _ = await dataReader.GetFieldValueAsync<int>(2, cancellationToken);
+                    using (var textReader = dataReader.GetTextReader(3))
+                    {
+                        return ReleasedNewtonsoftSerializer.Deserialize<Dictionary<string, string>>(textReader);
+                    }
+                }
+            }
+        }
+    }
+
     protected abstract bool IsConcurrencyException(Exception innerException);
 
     protected virtual bool SupportsUnicodeIdentifiers { get; } = true;
@@ -1332,5 +1531,70 @@ public abstract class SagaPersisterTests
         public DbConnection BuildNonContextual() => connection;
 
         public DbConnection Build(IncomingMessage incomingMessage) => connection;
+    }
+
+    [Test]
+    public async Task UpdateLeavesStoredMetadataUntouchedAndIncrementsConcurrency()
+    {
+        var endpointName = "MetaUpdateUntouched";
+        var id = Guid.NewGuid();
+        var sagaData = NewSagaData(id);
+        sagaData.OriginalMessageId = "theOriginalMessageId";
+        sagaData.Originator = "theOriginator";
+        PrepareTable(endpointName);
+
+        await Save(endpointName, sagaData);
+        var (metadataAfterSave, concurrencyAfterSave) = await ReadStoredMetadataAndConcurrency(endpointName, id);
+
+        var (persister, infoCache, dialect) = SetUp(endpointName, schema);
+        using (var connection = dbConnection())
+        using (var storageSession = new StorageSession(new FakeConnectionManager(connection), infoCache, dialect))
+        {
+            await storageSession.Open(null);
+
+            var loaded = await persister.Get<SagaWithCorrelation.SagaData>(id, storageSession);
+            loaded.Data.SimpleProperty = "UpdatedValue";
+            await persister.Update(loaded.Data, storageSession, loaded.Version);
+            await storageSession.CompleteAsync();
+        }
+
+        var (metadataAfterUpdate, concurrencyAfterUpdate) = await ReadStoredMetadataAndConcurrency(endpointName, id);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(metadataAfterSave, Is.Not.Empty);
+            Assert.That(metadataAfterUpdate, Is.EqualTo(metadataAfterSave));
+            Assert.That(concurrencyAfterSave, Is.EqualTo(1));
+            Assert.That(concurrencyAfterUpdate, Is.EqualTo(2));
+        }
+    }
+
+    async Task<(string Metadata, int Concurrency)> ReadStoredMetadataAndConcurrency(string endpointName, Guid id, CancellationToken cancellationToken = default)
+    {
+        var (_, infoCache, dialect) = SetUp(endpointName, schema);
+        var sagaInfo = infoCache.GetInfo(typeof(SagaWithCorrelation.SagaData));
+
+        using (var connection = dbConnection())
+        {
+            connection.Open();
+            using (var transaction = connection.BeginTransaction())
+            using (var command = dialect.CreateCommand(connection))
+            {
+                command.Transaction = transaction;
+                command.CommandText = sagaInfo.GetBySagaIdCommand;
+                command.AddParameter("Id", id);
+                using (var dataReader = await command.ExecuteReaderAsync(CommandBehavior.SingleRow | CommandBehavior.SequentialAccess, cancellationToken))
+                {
+                    Assert.That(await dataReader.ReadAsync(cancellationToken), Is.True);
+                    _ = await dataReader.GetGuidAsync(0, cancellationToken: cancellationToken);
+                    _ = await dataReader.GetFieldValueAsync<string>(1, cancellationToken);
+                    var concurrency = await dataReader.GetFieldValueAsync<int>(2, cancellationToken);
+                    using (var textReader = dataReader.GetTextReader(3))
+                    {
+                        return (await textReader.ReadToEndAsync(cancellationToken), concurrency);
+                    }
+                }
+            }
+        }
     }
 }

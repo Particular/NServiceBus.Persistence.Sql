@@ -78,6 +78,28 @@ where
 ";
             }
 
+            internal override string BuildUpdateWithMetadataCommand(string transitionalCorrelationProperty, string tableName)
+            {
+                // no need to set CorrelationProperty since it is immutable
+                var correlationSet = "";
+                if (transitionalCorrelationProperty != null)
+                {
+                    correlationSet = $",{Environment.NewLine}    {CorrelationPropertyName(transitionalCorrelationProperty)} = :TransitionalCorrelationId";
+                }
+
+                return $@"
+update {tableName}
+set
+    Data = :Data,
+    Metadata = :Metadata,
+    PersistenceVersion = :PersistenceVersion,
+    SagaTypeVersion = :SagaTypeVersion,
+    Concurrency = :Concurrency + 1{correlationSet}
+where
+    Id = :Id and Concurrency = :Concurrency
+";
+            }
+
             internal override string BuildGetBySagaIdCommand(string tableName)
             {
                 return $@"

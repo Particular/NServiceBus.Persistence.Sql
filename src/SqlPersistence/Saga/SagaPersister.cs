@@ -35,10 +35,13 @@ partial class SagaPersister : ISagaPersister
         return concurrency;
     }
 
-    internal readonly struct Concurrency<TSagaData>(TSagaData data, int version) where TSagaData : IContainSagaData
+    internal readonly struct Concurrency<TSagaData>(TSagaData data, int version, StoredSagaRow row) where TSagaData : IContainSagaData
     {
         public TSagaData Data { get; } = data;
 
         public int Version { get; } = version;
+
+        // Internal so that the approved JSON of loaded sagas in SagaPersisterTests does not include it.
+        internal StoredSagaRow Row { get; } = row;
     }
 }

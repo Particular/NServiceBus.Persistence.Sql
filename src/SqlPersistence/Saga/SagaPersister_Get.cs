@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Collections.Generic;
 using System.Data;
 using System.Data.Common;
 using System.Threading;
@@ -92,26 +91,28 @@ partial class SagaPersister
                 var sagaTypeVersionString = await dataReader.GetFieldValueAsync<string>(1, cancellationToken).ConfigureAwait(false);
                 var sagaTypeVersion = Version.Parse(sagaTypeVersionString);
                 var concurrency = await dataReader.GetFieldValueAsync<int>(2, cancellationToken).ConfigureAwait(false);
-                ReadMetadata(dataReader, out var originator, out var originalMessageId);
+                var metadata = ReadMetadata(dataReader);
+                var format = sagaInfo.ResolveRowFormat(metadata.DataFormat, concurrency, id);
                 using (var textReader = dataReader.GetTextReader(4))
                 {
-                    var sagaData = sagaInfo.FromString<TSagaData>(textReader, sagaTypeVersion);
+                    var sagaData = sagaInfo.Deserialize<TSagaData>(textReader, sagaTypeVersion, format, id);
                     sagaData.Id = id;
-                    sagaData.Originator = originator;
-                    sagaData.OriginalMessageId = originalMessageId;
-                    return new Concurrency<TSagaData>(sagaData, concurrency);
+                    sagaData.Originator = metadata.Originator;
+                    sagaData.OriginalMessageId = metadata.OriginalMessageId;
+                    var row = format == SagaDataFormat.SystemTextJson
+                        ? new StoredSagaRow(SagaDataFormat.SystemTextJson, metadata.Originator, metadata.OriginalMessageId)
+                        : StoredSagaRow.Newtonsoft;
+                    return new Concurrency<TSagaData>(sagaData, concurrency, row);
                 }
             }
         }
     }
 
-    static void ReadMetadata(DbDataReader dataReader, out string originator, out string originalMessageId)
+    static StoredSagaMetadata ReadMetadata(DbDataReader dataReader)
     {
         using (var textReader = dataReader.GetTextReader(3))
         {
-            var metadata = Serializer.Deserialize<Dictionary<string, string>>(textReader);
-            metadata.TryGetValue("Originator", out originator);
-            metadata.TryGetValue("OriginalMessageId", out originalMessageId);
+            return StoredSagaMetadata.Deserialize(textReader);
         }
     }
 
@@ -136,6 +137,11 @@ partial class SagaPersister
             return null;
         }
         context.Set("NServiceBus.Persistence.Sql.Concurrency", result.Version);
+        var hasStoredRows = context.TryGet(StoredSagaRows.ContextKey, out StoredSagaRows storedRows);
+        if (hasStoredRows || result.Row.Format == SagaDataFormat.SystemTextJson)
+        {
+            context.Set(StoredSagaRows.ContextKey, new StoredSagaRows(typeof(TSagaData), result.Data.Id, result.Row, storedRows));
+        }
         return result.Data;
     }
 }
