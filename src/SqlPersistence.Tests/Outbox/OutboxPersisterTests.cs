@@ -35,9 +35,9 @@ public abstract class OutboxPersisterTests
 
     OutboxPersister Setup(string theSchema) => Build(theSchema).Persister;
 
-    private protected PersisterSetup Build(string theSchema) => Build(theSchema, () => GetConnection()(theSchema));
+    internal PersisterSetup Build(string theSchema) => Build(theSchema, () => GetConnection()(theSchema));
 
-    private protected PersisterSetup Build(string theSchema, Func<DbConnection> connectionBuilder)
+    internal PersisterSetup Build(string theSchema, Func<DbConnection> connectionBuilder)
     {
         var dialect = sqlDialect.Convert(theSchema);
         var outboxCommands = OutboxCommandBuilder.Build(dialect, $"{GetTablePrefix()}_");
@@ -73,7 +73,7 @@ public abstract class OutboxPersisterTests
         return new PersisterSetup(persister, dialect, outboxCommands);
     }
 
-    private protected sealed record PersisterSetup(OutboxPersister Persister, SqlDialect Dialect, OutboxCommands Commands);
+    internal sealed record PersisterSetup(OutboxPersister Persister, SqlDialect Dialect, OutboxCommands Commands);
 
     [TearDown]
     public void TearDown()
@@ -417,7 +417,7 @@ public abstract class OutboxPersisterTests
         });
     }
 
-    private protected static async Task Store(int i, OutboxPersister persister, CancellationToken cancellationToken = default)
+    internal static async Task Store(int i, OutboxPersister persister, CancellationToken cancellationToken = default)
     {
         var operations = new[]
         {
