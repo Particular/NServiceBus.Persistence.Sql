@@ -1,5 +1,4 @@
 ﻿
-set transaction isolation level read committed;
 delete top (@BatchSize) from [TheSchema].[TheTablePrefixOutboxData] with (rowlock, readpast)
 where Dispatched = 1 and
       DispatchedAt < @DispatchedBefore

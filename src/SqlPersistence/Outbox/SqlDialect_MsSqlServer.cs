@@ -1,5 +1,7 @@
 ﻿namespace NServiceBus
 {
+    using System.Data;
+
     public partial class SqlDialect
     {
         public partial class MsSqlServer
@@ -76,17 +78,18 @@ where MessageId = @MessageId";
             internal override string GetOutboxCleanupCommand(string tableName)
             {
                 // Rowlock hint to prevent lock escalation which can result in INSERT's and competing cleanup to dead-lock
-                // The cleanup runs without a transaction, so it inherits the isolation level a pooled session was left at
-                // (SqlClient does not reset it). READPAST is only allowed at READ COMMITTED or REPEATABLE READ, so pin READ COMMITTED.
-                // https://github.com/Particular/NServiceBus.Persistence.Sql/issues/2221
                 return $@"
-set transaction isolation level read committed;
 delete top (@BatchSize) from {tableName} with (rowlock, readpast)
 where Dispatched = 1 and
       DispatchedAt < @DispatchedBefore
 option (maxdop 1)";
 
             }
+
+            // The cleanup's READPAST hint is only allowed at READ COMMITTED or REPEATABLE READ, and SqlClient does not reset
+            // the isolation level a pooled connection was left at, so the cleanup pins its own.
+            // https://github.com/Particular/NServiceBus.Persistence.Sql/issues/2221
+            internal override IsolationLevel? OutboxCleanupIsolationLevel => IsolationLevel.ReadCommitted;
 
             internal override string AddOutboxPadding(string json)
             {

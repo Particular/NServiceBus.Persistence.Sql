@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Data;
+using System.Data.Common;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Transactions;
@@ -129,15 +130,25 @@ class OutboxPersister : IOutboxStorage
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                using (var command = sqlDialect.CreateCommand(connection))
-                {
-                    command.CommandText = outboxCommands.Cleanup;
-                    command.AddParameter("DispatchedBefore", dateTime);
-                    command.AddParameter("BatchSize", cleanupBatchSize);
-                    var rowCount = await command.ExecuteNonQueryEx(cancellationToken).ConfigureAwait(false);
-                    continuePurging = rowCount != 0;
-                }
+                var rowCount = await RemoveBatchOlderThan(connection, dateTime, cancellationToken).ConfigureAwait(false);
+                continuePurging = rowCount != 0;
             }
+        }
+    }
+
+    // One transaction per batch, never one around the whole loop, so locks are released after every batch
+    async Task<int> RemoveBatchOlderThan(DbConnection connection, DateTime dateTime, CancellationToken cancellationToken)
+    {
+        using (var transaction = sqlDialect.OutboxCleanupIsolationLevel is { } isolationLevel ? connection.BeginTransaction(isolationLevel) : null)
+        using (var command = sqlDialect.CreateCommand(connection))
+        {
+            command.CommandText = outboxCommands.Cleanup;
+            command.Transaction = transaction;
+            command.AddParameter("DispatchedBefore", dateTime);
+            command.AddParameter("BatchSize", cleanupBatchSize);
+            var rowCount = await command.ExecuteNonQueryEx(cancellationToken).ConfigureAwait(false);
+            transaction?.Commit();
+            return rowCount;
         }
     }
 }
