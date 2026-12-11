@@ -168,13 +168,6 @@ end loop;
 
     public void WriteCreateTimeoutsTable()
     {
-        // Oracle versions before 12.2 limit identifiers to 30 characters.
-        if (TimeoutsTableName.Length > 30)
-        {
-            writer.WriteLine($"-- The timeouts table name {TimeoutsTableName} exceeds 30 characters, so no timeouts table is created.");
-            return;
-        }
-
         writer.Write($@"
   select count(*) into n from user_tables where table_name = '{TimeoutsTableName}';
   if(n = 0)
@@ -213,9 +206,7 @@ end loop;
 
     public void WriteDropTable()
     {
-        var dropTimeouts = TimeoutsTableName.Length > 30
-            ? string.Empty
-            : $@"
+        var dropTimeouts = $@"
   select count(*) into n from user_tables where table_name = '{TimeoutsTableName}';
   if(n > 0)
   then
@@ -235,7 +226,22 @@ end;
 ");
     }
 
-    string TimeoutsTableName => tableName + "_TIMEOUTS";
+    // Oracle versions before 12.2 limit identifiers to 30 characters, so a longer name becomes a shortened name with a hash of the saga table name.
+    // SqlDialect.Oracle in NServiceBus.Persistence.Sql builds the same name at runtime.
+    string TimeoutsTableName
+    {
+        get
+        {
+            var name = tableName + "_TIMEOUTS";
+            if (name.Length <= 30)
+            {
+                return name;
+            }
+
+            var hash = Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(tableName)), 0, 4);
+            return $"{tableName.Substring(0, 18)}_T{hash}";
+        }
+    }
 
     // Generates a 30ch constraint name like "TMOPK_66462BF46C9DCB70FD257D" based on the SHA1 hash of the saga table name
     string CreateConstraintName(string prefix)

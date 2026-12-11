@@ -149,21 +149,17 @@ public class SagaScriptBuilderTest
     }
 
     [Test]
-    public void Oracle_skips_the_timeouts_table_when_its_name_exceeds_30_characters()
+    public void Oracle_shortens_a_timeouts_table_name_that_exceeds_30_characters_with_a_hash()
     {
-        var saga = new SagaDefinition(tableSuffix: new string('A', 22), name: "LongSaga");
+        var saga = new SagaDefinition(tableSuffix: new string('A', 27), name: "LongSaga");
 
         var script = SagaScriptBuilder.BuildCreateScript(saga, BuildSqlDialect.Oracle);
 
-        Assert.Multiple(() =>
-        {
-            Assert.That(script, Does.Contain("no timeouts table is created"));
-            Assert.That(script, Does.Not.Contain("create table \"AAAAAAAAAAAAAAAAAAAAAA_TIMEOUTS\""));
-        });
+        Assert.That(script, Does.Match("create table \"AAAAAAAAAAAAAAAAAA_T[0-9A-F]{8}\""));
     }
 
     [Test]
-    public void Oracle_creates_the_timeouts_table_when_its_name_fits_30_characters()
+    public void Oracle_uses_the_plain_timeouts_table_name_when_it_fits_30_characters()
     {
         var saga = new SagaDefinition(tableSuffix: new string('A', 21), name: "LongSaga");
 

@@ -22,7 +22,9 @@ public class SetupAndTeardownDatabase(
 
     List<SagaDefinition> sagaDefinitions;
 
-    protected override async Task OnStart(IMessageSession session, CancellationToken cancellationToken = default)
+    protected override Task OnStart(IMessageSession session, CancellationToken cancellationToken = default) => Setup(cancellationToken);
+
+    public async Task Setup(CancellationToken cancellationToken = default)
     {
         var semaphore = endpointSetupSemaphores.GetOrAdd(testId, _ => new SemaphoreSlim(1));
 

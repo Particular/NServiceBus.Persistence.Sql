@@ -22,11 +22,9 @@ The primary key starts with `SagaId`, which serves the lookups by saga and the c
 
 ### Identifier length limits
 
-The timeouts table name is the saga table name plus `_Timeouts`. When that exceeds the database limit, the script does not create the table and the startup check opts the saga out:
+The timeouts table name is the saga table name plus `_Timeouts`. When that exceeds the database limit, the script does not create the table and the startup check opts the saga out for PostgreSQL (63 bytes) and MySQL (64 characters).
 
-- PostgreSQL: 63 bytes.
-- MySQL: 64 characters.
-- Oracle: 30 characters, the limit before 12.2 that the saga table names already assume. Oracle saga table names ignore the table prefix.
+Oracle saga table names ignore the table prefix and the pre-12.2 limit of 30 characters applies. When `<saga table>_TIMEOUTS` is longer, the table is named with the first 18 characters of the saga table name, `_T`, and 8 hexadecimal digits of the SHA-1 hash of the saga table name.
 
 ## Operations
 

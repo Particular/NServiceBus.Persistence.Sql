@@ -163,7 +163,21 @@ namespace NServiceBus
             volatile PropertyInfo oracleDbTypeProperty;
 
             internal override string GetSagaTimeoutsTableName(string tablePrefix, string tableSuffix) =>
-                $"{SchemaPrefix}\"{tableSuffix.ToUpper()}_TIMEOUTS\"";
+                $"{SchemaPrefix}\"{TimeoutsTableNameWithoutSchema(tableSuffix)}\"";
+
+            // Mirrors OracleSagaScriptWriter: names that exceed the 30 character limit of Oracle before 12.2 are shortened with a hash.
+            static string TimeoutsTableNameWithoutSchema(string tableSuffix)
+            {
+                var tableName = tableSuffix.ToUpper();
+                var name = tableName + "_TIMEOUTS";
+                if (name.Length <= 30)
+                {
+                    return name;
+                }
+
+                var hash = Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(Encoding.UTF8.GetBytes(tableName)), 0, 4);
+                return $"{tableName.Substring(0, 18)}_T{hash}";
+            }
 
             internal override string ParameterPrefix => ":";
 
@@ -173,13 +187,9 @@ namespace NServiceBus
             internal override string BuildTimeoutProbeStatement(string timeoutsTableName, string sagaTableName, string sagaCondition) =>
                 $"select count(*) from {timeoutsTableName} where SagaId = :SagaId and rownum = 1";
 
-            // Oracle before 12.2 limits identifiers to 30 characters, which is what the create script assumes.
-            internal override bool TimeoutsTableNameIsTooLong(string tablePrefix, string tableSuffix) =>
-                $"{tableSuffix}_TIMEOUTS".Length > 30;
-
             internal override (string CommandText, string TableName) BuildTimeoutsTableExistsCommand(string tablePrefix, string tableSuffix) =>
                 ("select count(*) from all_tables where owner = " + (Schema != null ? $"'{Schema.ToUpper().Replace("'", "''")}'" : "sys_context('USERENV','CURRENT_SCHEMA')") + " and table_name = :name",
-                    $"{tableSuffix.ToUpper()}_TIMEOUTS");
+                    TimeoutsTableNameWithoutSchema(tableSuffix));
 
             internal override void ConfigureTimeoutParameter(DbParameter parameter, TimeoutParameter kind)
             {
