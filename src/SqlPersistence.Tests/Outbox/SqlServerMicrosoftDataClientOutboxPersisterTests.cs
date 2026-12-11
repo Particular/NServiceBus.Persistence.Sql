@@ -39,7 +39,7 @@ namespace SqlServerMicrosoftData
                 MaxPoolSize = 1,
                 ApplicationName = nameof(Cleanup_succeeds_when_the_pooled_session_was_left_at_serializable)
             }.ConnectionString;
-            var persister = Setup(Schema, () => new SqlConnection(connectionString));
+            var persister = Build(Schema, () => new SqlConnection(connectionString)).Persister;
             await Store(0, persister);
 
             // A default TransactionScope is Serializable, and SqlClient does not reset the isolation level when the session goes back to the pool

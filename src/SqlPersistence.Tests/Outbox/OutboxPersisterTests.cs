@@ -33,14 +33,16 @@ public abstract class OutboxPersisterTests
     }
 
 
-    private protected OutboxPersister Setup(string theSchema, Func<DbConnection> connectionBuilder = null) => Build(theSchema, connectionBuilder).Persister;
+    OutboxPersister Setup(string theSchema) => Build(theSchema).Persister;
 
-    private protected PersisterSetup Build(string theSchema, Func<DbConnection> connectionBuilder = null)
+    private protected PersisterSetup Build(string theSchema) => Build(theSchema, () => GetConnection()(theSchema));
+
+    private protected PersisterSetup Build(string theSchema, Func<DbConnection> connectionBuilder)
     {
         var dialect = sqlDialect.Convert(theSchema);
         var outboxCommands = OutboxCommandBuilder.Build(dialect, $"{GetTablePrefix()}_");
 
-        var connectionManager = new ConnectionManager(connectionBuilder ?? (() => GetConnection()(theSchema)));
+        var connectionManager = new ConnectionManager(connectionBuilder);
         var persister = new OutboxPersister(
             connectionManager: connectionManager,
             sqlDialect: dialect,
