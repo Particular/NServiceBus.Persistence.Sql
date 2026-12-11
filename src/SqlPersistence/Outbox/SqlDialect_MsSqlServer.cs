@@ -1,5 +1,7 @@
 ﻿namespace NServiceBus
 {
+    using System.Data;
+
     public partial class SqlDialect
     {
         public partial class MsSqlServer
@@ -83,6 +85,11 @@ where Dispatched = 1 and
 option (maxdop 1)";
 
             }
+
+            // The cleanup's READPAST hint is only allowed at READ COMMITTED or REPEATABLE READ, and SqlClient does not reset
+            // the isolation level a pooled connection was left at, so the cleanup pins its own.
+            // https://github.com/Particular/NServiceBus.Persistence.Sql/issues/2221
+            internal override IsolationLevel? OutboxCleanupIsolationLevel => IsolationLevel.ReadCommitted;
 
             internal override string AddOutboxPadding(string json)
             {
