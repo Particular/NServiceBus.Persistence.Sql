@@ -29,7 +29,7 @@ class OracleSagaScriptWriter : ISagaScriptWriter
     {
         writer.WriteLine(@"
 declare
-  sqlStatement varchar2(500);
+  sqlStatement varchar2(2000);
   dataType varchar2(30);
   n number(10);
   currentSchema varchar2(500);
@@ -166,12 +166,66 @@ end loop;
 ");
     }
 
+    public void WriteCreateTimeoutsTable()
+    {
+        // Oracle versions before 12.2 limit identifiers to 30 characters.
+        if (TimeoutsTableName.Length > 30)
+        {
+            writer.WriteLine($"-- The timeouts table name {TimeoutsTableName} exceeds 30 characters, so no timeouts table is created.");
+            return;
+        }
+
+        writer.Write($@"
+  select count(*) into n from user_tables where table_name = '{TimeoutsTableName}';
+  if(n = 0)
+  then
+
+    sqlStatement :=
+       'create table ""{TimeoutsTableName}""
+       (
+          sagaid varchar2(38) not null,
+          timeoutid varchar2(38) not null,
+          messageid varchar2(38) not null,
+          version number(19) not null,
+          typename nvarchar2(256) not null,
+          dueutc timestamp(7) not null,
+          contenttype varchar2(128),
+          payload blob,
+          headers clob not null,
+          constraint ""{CreateConstraintName("TMOPK_")}"" primary key
+          (
+            sagaid,
+            timeoutid
+          )
+          enable,
+          constraint ""{CreateConstraintName("TMOFK_")}"" foreign key
+          (
+            sagaid
+          )
+          references ""{tableName}"" (id) on delete cascade
+        )';
+
+    execute immediate sqlStatement;
+
+  end if;
+");
+    }
+
     public void WriteDropTable()
     {
+        var dropTimeouts = TimeoutsTableName.Length > 30
+            ? string.Empty
+            : $@"
+  select count(*) into n from user_tables where table_name = '{TimeoutsTableName}';
+  if(n > 0)
+  then
+    execute immediate 'drop table ""{TimeoutsTableName}""';
+  end if;
+";
         writer.Write($@"
 declare
   n number(10);
-begin
+begin{dropTimeouts}
   select count(*) into n from user_tables where table_name = '{tableName}';
   if(n > 0)
   then
@@ -179,6 +233,20 @@ begin
   end if;
 end;
 ");
+    }
+
+    string TimeoutsTableName => tableName + "_TIMEOUTS";
+
+    // Generates a 30ch constraint name like "TMOPK_66462BF46C9DCB70FD257D" based on the SHA1 hash of the saga table name
+    string CreateConstraintName(string prefix)
+    {
+        var sb = new StringBuilder(prefix, 30);
+        var hashBytes = SHA1.HashData(Encoding.UTF8.GetBytes($"{tableName}/{prefix}"));
+        for (var i = 0; i < 11; i++)
+        {
+            sb.Append(hashBytes[i].ToString("X2"));
+        }
+        return sb.ToString();
     }
 
     string OracleCorrelationPropertyName(CorrelationProperty property)

@@ -148,6 +148,30 @@ create or replace function pg_temp.create_saga_table_{sagaName}(tablePrefix varc
 ");
     }
 
+    public void WriteCreateTimeoutsTable()
+    {
+        // PostgreSQL silently truncates identifiers to 63 bytes, which could make the timeouts table name collide with the saga table name.
+        writer.Write($@"
+        if octet_length(tableNameNonQuoted) + 9 <= 63 then
+            script = 'create table if not exists ""' || schema || '"".""' || tableNameNonQuoted || '_Timeouts""
+(
+    ""SagaId"" uuid not null,
+    ""TimeoutId"" character varying(38) not null,
+    ""MessageId"" character varying(38) not null,
+    ""Version"" bigint not null,
+    ""TypeName"" character varying(256) not null,
+    ""DueUtc"" timestamp with time zone not null,
+    ""ContentType"" character varying(128) not null,
+    ""Payload"" bytea,
+    ""Headers"" text not null,
+    primary key(""SagaId"", ""TimeoutId""),
+    foreign key(""SagaId"") references ""' || schema || '"".""' || tableNameNonQuoted || '""(""Id"") on delete cascade
+);';
+            execute script;
+        end if;
+");
+    }
+
     public void CreateComplete()
     {
         var sagaName = saga.TableSuffix.Replace(' ', '_');
@@ -173,6 +197,10 @@ $@"create or replace function pg_temp.drop_saga_table_{sagaName}(tablePrefix var
         dropTable text;
     begin
         tableNameNonQuoted := tablePrefix || '{saga.TableSuffix}';
+        if octet_length(tableNameNonQuoted) + 9 <= 63 then
+            dropTable = 'drop table if exists ""' || schema || '"".""' || tableNameNonQuoted || '_Timeouts"";';
+            execute dropTable;
+        end if;
         dropTable = 'drop table if exists ""' || schema || '"".""' || tableNameNonQuoted || '"";';
         execute dropTable;
         return 0;
