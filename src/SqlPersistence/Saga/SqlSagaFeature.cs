@@ -45,6 +45,11 @@ sealed class SqlSagaFeature : Feature
         var installerSettings = settings.GetOrDefault<InstallerSettings>();
         var isMultiTenant = settings.EndpointIsMultiTenant();
 
+        if (isMultiTenant)
+        {
+            services.AddSingleton<ISagaTimeoutRouting, SagaTimeoutRouting>();
+        }
+
         services.AddSingleton<ISagaTimeoutStartupCheck>(provider => new SagaTimeoutStartupCheck(
             provider.GetRequiredService<SagaInfoCache>(),
             sqlDialect,

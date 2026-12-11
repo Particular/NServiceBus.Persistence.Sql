@@ -32,7 +32,7 @@ The timeouts table name is the saga table name plus `_Timeouts`. When that excee
 
 All operations use the connection and transaction of the saga session, so timeout changes commit with the saga. Core calls `ISagaPersister.Update` for every saga it changes, which covers the timeouts with the saga's own concurrency control.
 
-The timeout persister does not receive the saga type, but each saga has its own table. The saga persister therefore records the saga data type on the `ContextBag` whenever it loads or saves a saga, and the timeout persister reads it. A timeout operation without a prior load or save of that saga in the same context throws.
+Every operation receives the saga data type, which selects the saga's timeouts table.
 
 `HasTimeouts` is answered from the saga load. When SQL Persistence loads a saga by ID or by correlation property, it appends an `exists` query to the same command and reads the second result set. The probe is a separate query on Oracle, which cannot return two result sets from one command, and for sagas loaded by a custom finder.
 
@@ -50,5 +50,7 @@ Opted-out sagas skip the probe on load, report no timeouts, and find no timeout 
 ### Multi-tenancy
 
 SQL Persistence cannot check each tenant database at startup. With `MultiTenantConnectionBuilder`, every saga is opted out until the endpoint calls `EnableSagaTimeoutManagementForMultiTenancy()`. Deploy the saga scripts to every tenant database first, because the probe reads the timeouts table whenever a saga loads.
+
+With multi-tenancy, SQL Persistence registers `ISagaTimeoutRouting`. Core writes `GetRouting` to the routing header of timeout events and applies the header of a control command with `ApplyRouting` before the storage session opens.
 
 The tenant ID is resolved once per message. The first connection that opens for a message stores `sql-tenant:<tenant id>` on the `ContextBag` under `NServiceBus.Persistence.Sql.Routing`, and later connections of the same message reuse it. The tenant callback therefore runs once per message instead of once per connection. When the context already holds a routing value, the callback is not called, which is how control commands select the tenant. Tenant IDs can be business identifiers, and whoever reports routing values to ServiceControl stores them there.

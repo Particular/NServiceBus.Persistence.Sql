@@ -17,7 +17,7 @@
 
   <ItemGroup Label="Public dependencies">
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
-    <PackageReference Include="NServiceBus" Version="10.3.0-sagatimeouts.1" />
+    <PackageReference Include="NServiceBus" Version="10.3.0-sagatimeouts.2" />
   </ItemGroup>
 
   <ItemGroup Label="Private dependencies">

@@ -31,7 +31,7 @@ namespace NServiceBus.PersistenceTesting.Sagas
 
             await InSession(sagaId, async (session, context) => await Timeouts.Request(timeout, session, context));
 
-            var stored = await InSession(sagaId, (session, context) => Timeouts.Get(sagaId, "t1", session, context).AsTask());
+            var stored = await InSession(sagaId, (session, context) => Timeouts.Get(typeof(TimeoutSagaData), sagaId, "t1", session, context).AsTask());
 
             Assert.That(stored, Is.Not.Null);
             Assert.Multiple(() =>
@@ -56,7 +56,7 @@ namespace NServiceBus.PersistenceTesting.Sagas
 
             await InSession(sagaId, async (session, context) => await Timeouts.Request(NewTimeout(sagaId, "t1", Due, []), session, context));
 
-            var stored = await InSession(sagaId, (session, context) => Timeouts.Get(sagaId, "t1", session, context).AsTask());
+            var stored = await InSession(sagaId, (session, context) => Timeouts.Get(typeof(TimeoutSagaData), sagaId, "t1", session, context).AsTask());
 
             Assert.That(stored.Payload.ToArray(), Is.Empty);
         }
@@ -66,7 +66,7 @@ namespace NServiceBus.PersistenceTesting.Sagas
         {
             var sagaId = await SaveNewSaga();
 
-            var stored = await InSession(sagaId, (session, context) => Timeouts.Get(sagaId, "unknown", session, context).AsTask());
+            var stored = await InSession(sagaId, (session, context) => Timeouts.Get(typeof(TimeoutSagaData), sagaId, "unknown", session, context).AsTask());
 
             Assert.That(stored, Is.Null);
         }
@@ -76,9 +76,9 @@ namespace NServiceBus.PersistenceTesting.Sagas
         {
             var sagaId = await SaveNewSaga();
 
-            var before = await InSession(sagaId, (session, context) => Timeouts.HasTimeouts(sagaId, session, context).AsTask());
+            var before = await InSession(sagaId, (session, context) => Timeouts.HasTimeouts(typeof(TimeoutSagaData), sagaId, session, context).AsTask());
             await InSession(sagaId, async (session, context) => await Timeouts.Request(NewTimeout(sagaId, "t1", Due), session, context));
-            var after = await InSession(sagaId, (session, context) => Timeouts.HasTimeouts(sagaId, session, context).AsTask());
+            var after = await InSession(sagaId, (session, context) => Timeouts.HasTimeouts(typeof(TimeoutSagaData), sagaId, session, context).AsTask());
 
             Assert.Multiple(() =>
             {
@@ -143,7 +143,7 @@ namespace NServiceBus.PersistenceTesting.Sagas
                 await InSession(sagaId, async (session, context) =>
                 {
                     var ids = new List<string>();
-                    await foreach (var timeout in Timeouts.Enumerate(sagaId, filter, session, context))
+                    await foreach (var timeout in Timeouts.Enumerate(typeof(TimeoutSagaData), sagaId, filter, session, context))
                     {
                         ids.Add(timeout.TimeoutId);
                     }
@@ -177,7 +177,7 @@ namespace NServiceBus.PersistenceTesting.Sagas
             var seen = await InSession(sagaId, async (session, context) =>
             {
                 var n = 0;
-                await foreach (var timeout in Timeouts.Enumerate(sagaId, new SagaTimeoutFilter(), session, context))
+                await foreach (var timeout in Timeouts.Enumerate(typeof(TimeoutSagaData), sagaId, new SagaTimeoutFilter(), session, context))
                 {
                     Assert.That(timeout.TimeoutId, Is.EqualTo($"t{n:D5}"));
                     n++;
@@ -202,7 +202,7 @@ namespace NServiceBus.PersistenceTesting.Sagas
             };
             await InSession(sagaId, async (session, context) => await Timeouts.Reschedule(rescheduled, session, context));
 
-            var stored = await InSession(sagaId, (session, context) => Timeouts.Get(sagaId, "t1", session, context).AsTask());
+            var stored = await InSession(sagaId, (session, context) => Timeouts.Get(typeof(TimeoutSagaData), sagaId, "t1", session, context).AsTask());
 
             Assert.Multiple(() =>
             {
@@ -237,10 +237,10 @@ namespace NServiceBus.PersistenceTesting.Sagas
 
             await InSession(sagaId, async (session, context) =>
             {
-                await Timeouts.Cancel(sagaId, "a", session, context);
-                await Timeouts.MarkFired(sagaId, "b", session, context);
+                await Timeouts.Cancel(typeof(TimeoutSagaData), sagaId, "a", session, context);
+                await Timeouts.MarkFired(typeof(TimeoutSagaData), sagaId, "b", session, context);
                 // Removing what is already gone is not an error.
-                await Timeouts.Cancel(sagaId, "a", session, context);
+                await Timeouts.Cancel(typeof(TimeoutSagaData), sagaId, "a", session, context);
             });
 
             Assert.That(await TimeoutIds(sagaId), Is.EqualTo(new[] { "c" }));
@@ -292,14 +292,18 @@ namespace NServiceBus.PersistenceTesting.Sagas
         }
 
         [Test]
-        public async Task Timeout_persister_needs_the_saga_to_be_loaded_first()
+        public async Task Works_for_a_saga_that_was_not_loaded_through_the_saga_persister()
         {
             var sagaId = await SaveNewSaga();
             var context = Config.GetContextBagForSagaStorage();
             await using var session = configuration.CreateStorageSession();
             await session.Open(context);
 
-            Assert.ThrowsAsync<InvalidOperationException>(async () => await Timeouts.HasTimeouts(sagaId, session, context));
+            await Timeouts.Request(NewTimeout(sagaId, "t1", Due), session, context);
+            var has = await Timeouts.HasTimeouts(typeof(TimeoutSagaData), sagaId, session, context);
+            await session.CompleteAsync();
+
+            Assert.That(has, Is.True);
         }
 
         [Test]
@@ -312,7 +316,7 @@ namespace NServiceBus.PersistenceTesting.Sagas
 
             var report = await FindUnmanageable(installMissing: false);
             var disabled = !Config.SagaTimeoutState.IsEnabled(typeof(TimeoutSagaData));
-            var hasTimeouts = await InSession(sagaId, (session, context) => Timeouts.HasTimeouts(sagaId, session, context).AsTask());
+            var hasTimeouts = await InSession(sagaId, (session, context) => Timeouts.HasTimeouts(typeof(TimeoutSagaData), sagaId, session, context).AsTask());
 
             Assert.Multiple(() =>
             {
@@ -396,7 +400,7 @@ namespace NServiceBus.PersistenceTesting.Sagas
             await InSession(sagaId, async (session, context) =>
             {
                 var ids = new List<string>();
-                await foreach (var timeout in Timeouts.Enumerate(sagaId, new SagaTimeoutFilter(), session, context))
+                await foreach (var timeout in Timeouts.Enumerate(typeof(TimeoutSagaData), sagaId, new SagaTimeoutFilter(), session, context))
                 {
                     ids.Add(timeout.TimeoutId);
                 }
@@ -418,7 +422,7 @@ namespace NServiceBus.PersistenceTesting.Sagas
         }
 
         static SagaTimeoutRecord NewTimeout(Guid sagaId, string timeoutId, DateTimeOffset due, byte[] payload = null, Dictionary<string, string> headers = null, string typeName = "Some.Timeout") =>
-            new(timeoutId, sagaId, $"message-{timeoutId}", 1, typeName, due, "application/json", payload ?? [1, 2, 3], headers ?? new Dictionary<string, string> { ["h"] = "v" });
+            new(timeoutId, sagaId, typeof(TimeoutSagaData), $"message-{timeoutId}", 1, typeName, due, "application/json", payload ?? [1, 2, 3], headers ?? new Dictionary<string, string> { ["h"] = "v" });
 
         public class TimeoutSaga : Saga<TimeoutSagaData>, IAmStartedByMessages<StartMessage>
         {

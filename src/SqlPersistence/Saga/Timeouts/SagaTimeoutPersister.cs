@@ -12,9 +12,9 @@ using NServiceBus.Sagas;
 
 sealed class SagaTimeoutPersister(SagaInfoCache sagaInfoCache, SqlDialect sqlDialect, SagaTimeoutState state) : ISagaTimeoutPersister
 {
-    public async ValueTask<bool> HasTimeouts(Guid sagaId, ISynchronizedStorageSession session, ContextBag context, CancellationToken cancellationToken = default)
+    public async ValueTask<bool> HasTimeouts(Type sagaDataType, Guid sagaId, ISynchronizedStorageSession session, ContextBag context, CancellationToken cancellationToken = default)
     {
-        var loaded = GetLoadedSaga(sagaId, context);
+        var loaded = GetLoadedSaga(sagaDataType, sagaId, context);
         if (!state.IsEnabled(loaded.SagaDataType))
         {
             return false;
@@ -38,9 +38,9 @@ sealed class SagaTimeoutPersister(SagaInfoCache sagaInfoCache, SqlDialect sqlDia
         return loaded.HasTimeouts.Value;
     }
 
-    public async ValueTask<SagaTimeoutRecord> Get(Guid sagaId, string timeoutId, ISynchronizedStorageSession session, ContextBag context, CancellationToken cancellationToken = default)
+    public async ValueTask<SagaTimeoutRecord> Get(Type sagaDataType, Guid sagaId, string timeoutId, ISynchronizedStorageSession session, ContextBag context, CancellationToken cancellationToken = default)
     {
-        var loaded = GetLoadedSaga(sagaId, context);
+        var loaded = GetLoadedSaga(sagaDataType, sagaId, context);
         if (!state.IsEnabled(loaded.SagaDataType))
         {
             return null;
@@ -56,14 +56,14 @@ sealed class SagaTimeoutPersister(SagaInfoCache sagaInfoCache, SqlDialect sqlDia
         command.AddParameter("TimeoutId", timeoutId);
 
         using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        return await reader.ReadAsync(cancellationToken).ConfigureAwait(false) ? ReadRecord(reader, sagaId) : null;
+        return await reader.ReadAsync(cancellationToken).ConfigureAwait(false) ? ReadRecord(reader, sagaDataType, sagaId) : null;
     }
 
-    public async IAsyncEnumerable<SagaTimeoutRecord> Enumerate(Guid sagaId, SagaTimeoutFilter filter, ISynchronizedStorageSession session, ContextBag context, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    public async IAsyncEnumerable<SagaTimeoutRecord> Enumerate(Type sagaDataType, Guid sagaId, SagaTimeoutFilter filter, ISynchronizedStorageSession session, ContextBag context, [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(filter);
 
-        var loaded = GetLoadedSaga(sagaId, context);
+        var loaded = GetLoadedSaga(sagaDataType, sagaId, context);
         if (!state.IsEnabled(loaded.SagaDataType) || loaded.HasTimeouts == false)
         {
             yield break;
@@ -93,7 +93,7 @@ sealed class SagaTimeoutPersister(SagaInfoCache sagaInfoCache, SqlDialect sqlDia
         using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
-            yield return ReadRecord(reader, sagaId);
+            yield return ReadRecord(reader, sagaDataType, sagaId);
         }
     }
 
@@ -101,7 +101,7 @@ sealed class SagaTimeoutPersister(SagaInfoCache sagaInfoCache, SqlDialect sqlDia
     {
         ArgumentNullException.ThrowIfNull(timeout);
 
-        var loaded = GetLoadedSaga(timeout.SagaId, context);
+        var loaded = GetLoadedSaga(timeout.SagaDataType, timeout.SagaId, context);
         var sagaInfo = sagaInfoCache.GetInfo(loaded.SagaDataType);
         var sqlSession = session.SqlPersistenceSession();
 
@@ -118,7 +118,7 @@ sealed class SagaTimeoutPersister(SagaInfoCache sagaInfoCache, SqlDialect sqlDia
     {
         ArgumentNullException.ThrowIfNull(timeout);
 
-        var loaded = GetLoadedSaga(timeout.SagaId, context);
+        var loaded = GetLoadedSaga(timeout.SagaDataType, timeout.SagaId, context);
         var sagaInfo = sagaInfoCache.GetInfo(loaded.SagaDataType);
         var sqlSession = session.SqlPersistenceSession();
 
@@ -134,15 +134,15 @@ sealed class SagaTimeoutPersister(SagaInfoCache sagaInfoCache, SqlDialect sqlDia
         }
     }
 
-    public Task Cancel(Guid sagaId, string timeoutId, ISynchronizedStorageSession session, ContextBag context, CancellationToken cancellationToken = default) =>
-        Delete(sagaId, timeoutId, session, context, cancellationToken);
+    public Task Cancel(Type sagaDataType, Guid sagaId, string timeoutId, ISynchronizedStorageSession session, ContextBag context, CancellationToken cancellationToken = default) =>
+        Delete(sagaDataType, sagaId, timeoutId, session, context, cancellationToken);
 
-    public Task MarkFired(Guid sagaId, string timeoutId, ISynchronizedStorageSession session, ContextBag context, CancellationToken cancellationToken = default) =>
-        Delete(sagaId, timeoutId, session, context, cancellationToken);
+    public Task MarkFired(Type sagaDataType, Guid sagaId, string timeoutId, ISynchronizedStorageSession session, ContextBag context, CancellationToken cancellationToken = default) =>
+        Delete(sagaDataType, sagaId, timeoutId, session, context, cancellationToken);
 
-    async Task Delete(Guid sagaId, string timeoutId, ISynchronizedStorageSession session, ContextBag context, CancellationToken cancellationToken)
+    async Task Delete(Type sagaDataType, Guid sagaId, string timeoutId, ISynchronizedStorageSession session, ContextBag context, CancellationToken cancellationToken)
     {
-        var loaded = GetLoadedSaga(sagaId, context);
+        var loaded = GetLoadedSaga(sagaDataType, sagaId, context);
         var sagaInfo = sagaInfoCache.GetInfo(loaded.SagaDataType);
         var sqlSession = session.SqlPersistenceSession();
 
@@ -185,7 +185,7 @@ sealed class SagaTimeoutPersister(SagaInfoCache sagaInfoCache, SqlDialect sqlDia
         command.InnerCommand.Parameters.Add(parameter);
     }
 
-    static SagaTimeoutRecord ReadRecord(DbDataReader reader, Guid sagaId)
+    static SagaTimeoutRecord ReadRecord(DbDataReader reader, Type sagaDataType, Guid sagaId)
     {
         var due = DateTime.SpecifyKind(reader.GetDateTime(4), DateTimeKind.Utc);
         var contentType = reader.IsDBNull(5) ? string.Empty : reader.GetString(5);
@@ -196,6 +196,7 @@ sealed class SagaTimeoutPersister(SagaInfoCache sagaInfoCache, SqlDialect sqlDia
         return new SagaTimeoutRecord(
             reader.GetString(0),
             sagaId,
+            sagaDataType,
             reader.GetString(1),
             Convert.ToInt64(reader.GetValue(2)),
             reader.GetString(3),
@@ -205,13 +206,16 @@ sealed class SagaTimeoutPersister(SagaInfoCache sagaInfoCache, SqlDialect sqlDia
             headers);
     }
 
-    static SagaTimeoutState.LoadedSaga GetLoadedSaga(Guid sagaId, ContextBag context)
+    // The load cache only saves a query. It is dropped when it belongs to another saga type, and created when the saga was not loaded through this persister.
+    static SagaTimeoutState.LoadedSaga GetLoadedSaga(Type sagaDataType, Guid sagaId, ContextBag context)
     {
-        if (context is not null && context.TryGet(SagaTimeoutState.ContextKey(sagaId), out SagaTimeoutState.LoadedSaga loaded))
+        if (context is not null && context.TryGet(SagaTimeoutState.ContextKey(sagaId), out SagaTimeoutState.LoadedSaga loaded) && loaded.SagaDataType == sagaDataType)
         {
             return loaded;
         }
 
-        throw new InvalidOperationException($"Cannot find the saga type for saga {sagaId}. SQL Persistence stores timeouts in a table per saga type and learns the type when the saga is loaded or saved through ISagaPersister with the same context, which has to happen before the timeouts of the saga are accessed.");
+        loaded = new SagaTimeoutState.LoadedSaga(sagaDataType, null);
+        context?.Set(SagaTimeoutState.ContextKey(sagaId), loaded);
+        return loaded;
     }
 }
