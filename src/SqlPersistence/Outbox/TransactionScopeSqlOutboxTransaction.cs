@@ -35,7 +35,7 @@ sealed class TransactionScopeSqlOutboxTransaction(
     public async Task Begin(ContextBag context, CancellationToken cancellationToken = default)
     {
         var incomingMessage = context.GetIncomingMessage();
-        Connection = await connectionManager.OpenConnection(incomingMessage, cancellationToken).ConfigureAwait(false);
+        Connection = await connectionManager.OpenConnection(context, cancellationToken).ConfigureAwait(false);
         Connection.EnlistTransaction(ambientTransaction);
         await concurrencyControlStrategy.Begin(incomingMessage.MessageId, Connection, null, cancellationToken).ConfigureAwait(false);
     }

@@ -1,4 +1,5 @@
-﻿using DispatchProperties = NServiceBus.Transport.DispatchProperties;
+﻿using System.Collections.Generic;
+using DispatchProperties = NServiceBus.Transport.DispatchProperties;
 using TransportOperation = NServiceBus.Outbox.TransportOperation;
 
 static class OperationConverter
@@ -14,7 +15,7 @@ static class OperationConverter
                 Body = operation.Body,
                 Headers = operation.Headers,
                 MessageId = operation.MessageId,
-                Options = operation.Options
+                Options = operation.Options is null ? null : new Dictionary<string, string>(operation.Options)
             };
         }
 

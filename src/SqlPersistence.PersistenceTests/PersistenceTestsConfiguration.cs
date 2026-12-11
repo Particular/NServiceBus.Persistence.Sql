@@ -31,6 +31,16 @@ public partial class PersistenceTestsConfiguration
 
     public ISagaPersister SagaStorage { get; private set; }
 
+    public ISagaTimeoutPersister SagaTimeoutStorage { get; private set; }
+
+    internal SagaTimeoutState SagaTimeoutState { get; private set; }
+
+    internal SagaInfoCache SagaInfoCache { get; private set; }
+
+    internal SqlDialect Dialect { get; private set; }
+
+    internal DbConnection OpenConnection() => ((SqlTestVariant)Variant.Values[0]).Open();
+
     public IOutboxStorage OutboxStorage { get; private set; }
 
     public Func<ICompletableSynchronizedStorageSession> CreateStorageSession { get; private set; }
@@ -116,7 +126,11 @@ public partial class PersistenceTestsConfiguration
 
         var connectionManager = new ConnectionManager(ConnectionFactory);
         SagaIdGenerator = new DefaultSagaIdGenerator();
-        SagaStorage = new SagaPersister(infoCache, dialect);
+        SagaTimeoutState = new SagaTimeoutState();
+        SagaInfoCache = infoCache;
+        Dialect = dialect;
+        SagaStorage = new SagaPersister(infoCache, dialect, SagaTimeoutState);
+        SagaTimeoutStorage = new SagaTimeoutPersister(infoCache, dialect, SagaTimeoutState);
         OutboxStorage = CreateOutboxPersister(connectionManager, dialect, variant.TransactionMode, variant.OutboxLockMode);
         CreateStorageSession = () => new StorageSession(connectionManager, infoCache, dialect);
 
@@ -184,6 +198,14 @@ public partial class PersistenceTestsConfiguration
         command.ExecuteNonQuery();
     }
 
+    internal string CreateScriptFor(Type sagaDataType)
+    {
+        var buildDialect = ((SqlTestVariant)Variant.Values[0]).DatabaseEngine.BuildSqlDialect;
+        var metadata = SagaMetadataCollection.FindByEntity(sagaDataType);
+        var definition = GetSagaDefinitions(buildDialect).Single(d => d.Name == metadata.EntityName);
+        return SagaScriptBuilder.BuildCreateScript(definition, buildDialect);
+    }
+
     IEnumerable<SagaDefinition> GetSagaDefinitions(BuildSqlDialect buildDialect)
     {
         foreach (var saga in SagaMetadataCollection)
@@ -201,7 +223,7 @@ public partial class PersistenceTestsConfiguration
     static readonly object schemaLock = new();
     static readonly HashSet<BuildSqlDialect> createdSchemas = [];
 
-    const string TablePrefix = "PersistenceTests_";
+    internal const string TablePrefix = "PersistenceTests_";
 
     static string SagaTableSuffix(BuildSqlDialect dialect, string sagaName) =>
         dialect == BuildSqlDialect.Oracle

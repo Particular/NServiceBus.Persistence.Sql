@@ -34,15 +34,15 @@ static class Extensions
         return OpenConnection(connection, cancellationToken);
     }
 
-    public static Task<DbConnection> OpenConnection(this IConnectionManager connectionManager, IncomingMessage incomingMessage, CancellationToken cancellationToken = default)
+    public static Task<DbConnection> OpenConnection(this IConnectionManager connectionManager, ContextBag context, CancellationToken cancellationToken = default)
     {
-        var connection = connectionManager.Build(incomingMessage);
+        var connection = connectionManager.Build(context.GetIncomingMessage(), context);
         return OpenConnection(connection, cancellationToken);
     }
 
-    public static Task<DbConnection> OpenConnectionAndEnlistInTransaction(this IConnectionManager connectionManager, IncomingMessage incomingMessage, Transaction transactionToEnlistIn, CancellationToken cancellationToken = default)
+    public static Task<DbConnection> OpenConnectionAndEnlistInTransaction(this IConnectionManager connectionManager, ContextBag context, Transaction transactionToEnlistIn, CancellationToken cancellationToken = default)
     {
-        var connection = connectionManager.Build(incomingMessage);
+        var connection = connectionManager.Build(context.GetIncomingMessage(), context);
         return OpenConnection(connection, cancellationToken, transactionToEnlistIn);
     }
 

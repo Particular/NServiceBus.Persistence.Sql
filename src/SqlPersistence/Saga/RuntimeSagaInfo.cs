@@ -11,9 +11,10 @@ using JsonSerializer = Newtonsoft.Json.JsonSerializer;
 
 class RuntimeSagaInfo
 {
-    Type sagaDataType;
     RetrieveVersionSpecificJsonSettings versionSpecificSettings;
     public Type SagaType;
+    public Type SagaDataType { get; }
+
     JsonSerializer jsonSerializer;
     Func<TextReader, JsonReader> readerCreator;
     Func<TextWriter, JsonWriter> writerCreator;
@@ -33,6 +34,12 @@ class RuntimeSagaInfo
     public readonly string TransitionalCorrelationProperty;
     public readonly string GetByCorrelationPropertyCommand;
     public readonly string TableName;
+    public readonly string TableSuffix;
+    public readonly string TimeoutsTableName;
+    public readonly bool TimeoutsTableNameIsTooLong;
+    public readonly SqlDialect.SagaTimeoutCommands TimeoutCommands;
+    public readonly string GetBySagaIdWithTimeoutProbeCommand;
+    public readonly string GetByCorrelationPropertyWithTimeoutProbeCommand;
 
     public RuntimeSagaInfo(
         Type sagaDataType,
@@ -46,7 +53,7 @@ class RuntimeSagaInfo
         Func<string, string> nameFilter,
         Func<StringBuilder, JsonWriter> stringBuilderWriterCreator = null)
     {
-        this.sagaDataType = sagaDataType;
+        SagaDataType = sagaDataType;
         if (versionSpecificSettings != null)
         {
             deserializers = new ConcurrentDictionary<Version, JsonSerializer>();
@@ -62,6 +69,7 @@ class RuntimeSagaInfo
         var sqlSagaAttributeData = SqlSagaTypeDataReader.GetTypeData(metadata);
         var tableSuffix = nameFilter(sqlSagaAttributeData.TableSuffix);
 
+        TableSuffix = tableSuffix;
         TableName = sqlDialect.GetSagaTableName(tablePrefix, tableSuffix);
 
         CompleteCommand = sqlDialect.BuildCompleteCommand(TableName);
@@ -75,6 +83,19 @@ class RuntimeSagaInfo
         if (HasCorrelationProperty)
         {
             GetByCorrelationPropertyCommand = sqlDialect.BuildGetByPropertyCommand(sqlSagaAttributeData.CorrelationProperty, TableName);
+        }
+
+        TimeoutsTableName = sqlDialect.GetSagaTimeoutsTableName(tablePrefix, tableSuffix);
+        TimeoutsTableNameIsTooLong = sqlDialect.TimeoutsTableNameIsTooLong(tablePrefix, tableSuffix);
+        TimeoutCommands = sqlDialect.BuildSagaTimeoutCommands(TimeoutsTableName);
+        if (sqlDialect.SupportsBatchedTimeoutProbe)
+        {
+            var parameter = sqlDialect.ParameterPrefix;
+            GetBySagaIdWithTimeoutProbeCommand = $"{GetBySagaIdCommand};{Environment.NewLine}{sqlDialect.BuildTimeoutProbeStatement(TimeoutsTableName, TableName, $"{sqlDialect.Column("Id")} = {parameter}Id")}";
+            if (HasCorrelationProperty)
+            {
+                GetByCorrelationPropertyWithTimeoutProbeCommand = $"{GetByCorrelationPropertyCommand};{Environment.NewLine}{sqlDialect.BuildTimeoutProbeStatement(TimeoutsTableName, TableName, $"{sqlDialect.Column($"Correlation_{CorrelationProperty}")} = {parameter}propertyValue")}";
+            }
         }
 
         TransitionalCorrelationProperty = sqlSagaAttributeData.TransitionalCorrelationProperty;
@@ -175,7 +196,7 @@ class RuntimeSagaInfo
         }
         return deserializers.GetOrAdd(storedSagaTypeVersion, _ =>
         {
-            var settings = versionSpecificSettings(sagaDataType, storedSagaTypeVersion);
+            var settings = versionSpecificSettings(SagaDataType, storedSagaTypeVersion);
             if (settings == null)
             {
                 return jsonSerializer;

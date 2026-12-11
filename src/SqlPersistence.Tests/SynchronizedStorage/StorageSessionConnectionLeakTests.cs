@@ -49,7 +49,7 @@ public class StorageSessionConnectionLeakTests
     {
         public DbConnection BuildNonContextual() => connection;
 
-        public DbConnection Build(IncomingMessage incomingMessage) => connection;
+        public DbConnection Build(IncomingMessage incomingMessage, NServiceBus.Extensibility.ContextBag context) => connection;
     }
 
     class FakeConnection : DbConnection

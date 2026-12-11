@@ -1,0 +1,54 @@
+# Saga timeout storage
+
+SQL Persistence stores the timeouts of a saga in a table of their own, so that Core can find, reschedule, and cancel them (`ISagaTimeoutPersister`). The API is experimental (`NSBEXP0001`).
+
+## Tables
+
+Each saga table `<prefix><saga>` has a sibling `<prefix><saga>_Timeouts`. The per-saga create script creates it next to the saga table. The script stays idempotent: every dialect checks for the table before creating it.
+
+| Column | Meaning |
+|---|---|
+| `SagaId` | The saga that owns the timeout. Foreign key to the saga table with `on delete cascade`. |
+| `TimeoutId` | Stable identity of the timeout. Primary key with `SagaId`. |
+| `MessageId`, `Version` | The timeout message allowed to fire the timeout, and the per-timeout version. |
+| `TypeName` | Full name of the timeout message type. |
+| `DueUtc` | The due time in UTC. Precision is 100 ns on SQL Server and Oracle, and 1 µs on PostgreSQL and MySQL. |
+| `ContentType`, `Payload` | The serialized timeout message, stored as bytes (`varbinary(max)`, `bytea`, `longblob`, `blob`) and returned unchanged. |
+| `Headers` | The outgoing headers of the timeout message as a JSON object. |
+
+The saga table and its `Metadata` column are not changed, so earlier versions load and complete sagas that have timeouts. Completing a saga deletes its timeouts through the foreign key. The drop script drops the timeouts table before the saga table, because the foreign key blocks dropping the saga table first.
+
+The primary key starts with `SagaId`, which serves the lookups by saga and the cascade, so there is no extra index.
+
+### Identifier length limits
+
+The timeouts table name is the saga table name plus `_Timeouts`. When that exceeds the database limit, the script does not create the table and the startup check opts the saga out:
+
+- PostgreSQL: 63 bytes.
+- MySQL: 64 characters.
+- Oracle: 30 characters, the limit before 12.2 that the saga table names already assume. Oracle saga table names ignore the table prefix.
+
+## Operations
+
+All operations use the connection and transaction of the saga session, so timeout changes commit with the saga. Core calls `ISagaPersister.Update` for every saga it changes, which covers the timeouts with the saga's own concurrency control.
+
+The timeout persister does not receive the saga type, but each saga has its own table. The saga persister therefore records the saga data type on the `ContextBag` whenever it loads or saves a saga, and the timeout persister reads it. A timeout operation without a prior load or save of that saga in the same context throws.
+
+`HasTimeouts` is answered from the saga load. When SQL Persistence loads a saga by ID or by correlation property, it appends an `exists` query to the same command and reads the second result set. The probe is a separate query on Oracle, which cannot return two result sets from one command, and for sagas loaded by a custom finder.
+
+`Enumerate` pushes the type name and the due range into the `where` clause and streams the reader. Finish the enumeration before running another command on the same session unless the connection allows multiple active result sets.
+
+## Startup check
+
+At startup `ISagaTimeoutStartupCheck` looks for the timeouts table of each saga:
+
+1. Missing tables with installers enabled: the installer runs the saga scripts, and the check repeats.
+2. Tables still missing, or a name over the length limit: the saga is opted out with a reason, and keeps today's behavior. A table deployed later is used after the next restart.
+
+Opted-out sagas skip the probe on load, report no timeouts, and find no timeout when Core runs its firing check.
+
+### Multi-tenancy
+
+SQL Persistence cannot check each tenant database at startup. With `MultiTenantConnectionBuilder`, every saga is opted out until the endpoint calls `EnableSagaTimeoutManagementForMultiTenancy()`. Deploy the saga scripts to every tenant database first, because the probe reads the timeouts table whenever a saga loads.
+
+The tenant ID is resolved once per message. The first connection that opens for a message stores `sql-tenant:<tenant id>` on the `ContextBag` under `NServiceBus.Persistence.Sql.Routing`, and later connections of the same message reuse it. The tenant callback therefore runs once per message instead of once per connection. When the context already holds a routing value, the callback is not called, which is how control commands select the tenant. Tenant IDs can be business identifiers, and whoever reports routing values to ServiceControl stores them there.

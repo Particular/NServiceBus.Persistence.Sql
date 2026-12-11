@@ -1331,6 +1331,6 @@ public abstract class SagaPersisterTests
         public FakeConnectionManager(DbConnection connection) => this.connection = connection;
         public DbConnection BuildNonContextual() => connection;
 
-        public DbConnection Build(IncomingMessage incomingMessage) => connection;
+        public DbConnection Build(IncomingMessage incomingMessage, NServiceBus.Extensibility.ContextBag context) => connection;
     }
 }

@@ -95,7 +95,7 @@ public class SubscriptionCacheFailureTests
             throw new InvalidOperationException("onAttempt is expected to throw");
         }
 
-        public DbConnection Build(IncomingMessage incomingMessage) => throw new NotSupportedException();
+        public DbConnection Build(IncomingMessage incomingMessage, NServiceBus.Extensibility.ContextBag context) => throw new NotSupportedException();
     }
 
     class StubConnectionManager(Func<int, Task> onOpen) : IConnectionManager
@@ -106,7 +106,7 @@ public class SubscriptionCacheFailureTests
 
         public DbConnection BuildNonContextual() => new StubConnection(onOpen(Interlocked.Increment(ref attempts)));
 
-        public DbConnection Build(IncomingMessage incomingMessage) => throw new NotSupportedException();
+        public DbConnection Build(IncomingMessage incomingMessage, NServiceBus.Extensibility.ContextBag context) => throw new NotSupportedException();
     }
 
     class StubConnection(Task opening) : DbConnection
