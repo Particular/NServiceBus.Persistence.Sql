@@ -23,7 +23,7 @@ using NUnit.Framework;
 [TestFixture]
 public class When_controlling_saga_timeouts_with_multi_tenant : NServiceBusAcceptanceTest
 {
-    const string Tenant = "TenantB";
+    const string Tenant = "TenantTimeouts";
     const string TenantHeader = "TenantId";
     const string RoutingHeader = "NServiceBus.SagaTimeouts.Routing";
 
@@ -58,7 +58,7 @@ public class When_controlling_saga_timeouts_with_multi_tenant : NServiceBusAccep
             Assert.That(requested.Body["routing"]!.GetValue<string>(), Is.EqualTo($"sql-tenant:{Tenant}"));
             Assert.That(rescheduled.Body["routing"]!.GetValue<string>(), Is.EqualTo($"sql-tenant:{Tenant}"));
             Assert.That(context.FiredName, Is.EqualTo("edited"));
-            Assert.That(context.FiredDatabase, Is.EqualTo("nservicebus_tenantb"));
+            Assert.That(context.FiredDatabase, Is.EqualTo("nservicebus_tenanttimeouts"));
             Assert.That(context.TenantCallbackMessages, Does.Not.Contain("NServiceBus.SagaTimeouts.RescheduleTimeout"),
                 "A control command selects the tenant from the routing header, so the tenant callback does not run for it");
         });
