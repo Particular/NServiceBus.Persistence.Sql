@@ -49,6 +49,6 @@ Opted-out sagas skip the probe on load, report no timeouts, and find no timeout 
 
 SQL Persistence cannot check each tenant database at startup. With `MultiTenantConnectionBuilder`, every saga is opted out until the endpoint calls `EnableSagaTimeoutManagementForMultiTenancy()`. Deploy the saga scripts to every tenant database first, because the probe reads the timeouts table whenever a saga loads.
 
-With multi-tenancy, SQL Persistence registers `ISagaTimeoutRouting`. Core writes `GetRouting` to the routing header of timeout events and applies the header of a control command with `ApplyRouting` before the storage session opens.
+With multi-tenancy, SQL Persistence registers `ISagaTimeoutRouting`. Core writes `GetRouting` to the routing header of timeout events and applies the header of a control command with `ApplyRouting` when the message arrives, before the outbox or the storage session opens a connection, so the tenant callback does not run for control commands.
 
 The tenant ID is resolved once per message. The first connection that opens for a message stores `sql-tenant:<tenant id>` on the `ContextBag` under `NServiceBus.Persistence.Sql.Routing`, and later connections of the same message reuse it. The tenant callback therefore runs once per message instead of once per connection. When the context already holds a routing value, the callback is not called, which is how control commands select the tenant. Tenant IDs can be business identifiers, and whoever reports routing values to ServiceControl stores them there.
