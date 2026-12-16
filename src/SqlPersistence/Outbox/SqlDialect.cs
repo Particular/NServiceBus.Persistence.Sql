@@ -1,5 +1,7 @@
 ﻿namespace NServiceBus
 {
+    using System.Data;
+
     public partial class SqlDialect
     {
         internal abstract string GetOutboxTableName(string tablePrefix);
@@ -10,5 +12,6 @@
         internal abstract string GetOutboxPessimisticCompleteCommand(string tableName);
         internal abstract string GetOutboxCleanupCommand(string tableName);
         internal virtual string AddOutboxPadding(string json) => json;
+        internal virtual IsolationLevel? OutboxCleanupIsolationLevel => null;
     }
 }
