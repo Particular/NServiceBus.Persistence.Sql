@@ -38,10 +38,12 @@ Every operation receives the saga data type, which selects the saga's timeouts t
 
 ## Startup check
 
-At startup `ISagaTimeoutStartupCheck` looks for the timeouts table of each saga:
+At startup `ISagaTimeoutStartupCheck` looks for the timeouts table of each saga. The check only reads the schema. It creates no tables.
 
-1. Missing tables with installers enabled: the installer runs the saga scripts, and the check repeats.
-2. Tables still missing, or a name over the length limit: the saga is opted out with a reason, and keeps today's behavior. A table deployed later is used after the next restart.
+1. With installers enabled, the saga installer creates the missing timeouts tables when Core runs the installers, before the check.
+2. A table that is still missing, or a name over the length limit: the saga is opted out with a reason, and keeps today's behavior. A table deployed later is used after the next restart.
+
+Core fails the endpoint only for sagas that use the timeout management APIs, which the Core saga generator flags. An opted-out saga that does not use them starts as before. With installers disabled, deploy the saga scripts before starting an endpoint with a flagged saga.
 
 Opted-out sagas skip the probe on load, report no timeouts, and find no timeout when Core runs its firing check.
 

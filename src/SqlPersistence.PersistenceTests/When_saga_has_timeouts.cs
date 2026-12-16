@@ -307,35 +307,54 @@ namespace NServiceBus.PersistenceTesting.Sagas
         }
 
         [Test]
-        public async Task Startup_check_opts_out_sagas_without_a_timeouts_table_and_installs_it_when_allowed()
+        public async Task Startup_check_opts_out_a_saga_without_a_timeouts_table_and_does_not_create_it()
         {
             var info = Config.SagaInfoCache.GetInfo(typeof(TimeoutSagaData));
             var sagaId = await SaveNewSaga();
 
             await DropTimeoutsTable(info);
-
-            var report = await FindUnmanageable(installMissing: false);
-            var disabled = !Config.SagaTimeoutState.IsEnabled(typeof(TimeoutSagaData));
-            var hasTimeouts = await InSession(sagaId, (session, context) => Timeouts.HasTimeouts(typeof(TimeoutSagaData), sagaId, session, context).AsTask());
-
-            Assert.Multiple(() =>
+            try
             {
-                Assert.That(report, Does.ContainKey(typeof(TimeoutSagaData)));
-                Assert.That(report[typeof(TimeoutSagaData)], Does.Contain(info.TimeoutsTableName));
-                Assert.That(disabled, Is.True);
-                Assert.That(hasTimeouts, Is.False, "An opted-out saga reports no timeouts without querying the missing table.");
-            });
+                var report = await FindUnmanageable();
+                var disabled = !Config.SagaTimeoutState.IsEnabled(typeof(TimeoutSagaData));
+                var tableExists = await TimeoutsTableExists(info);
+                var hasTimeouts = await InSession(sagaId, (session, context) => Timeouts.HasTimeouts(typeof(TimeoutSagaData), sagaId, session, context).AsTask());
 
-            // A fresh state, as after a restart with installers enabled.
-            Config.SagaTimeoutState.Enable(typeof(TimeoutSagaData));
-            var repaired = await FindUnmanageable(installMissing: true);
+                Assert.Multiple(() =>
+                {
+                    Assert.That(report, Does.ContainKey(typeof(TimeoutSagaData)));
+                    Assert.That(report[typeof(TimeoutSagaData)], Does.Contain(info.TimeoutsTableName));
+                    Assert.That(disabled, Is.True);
+                    Assert.That(tableExists, Is.False, "The startup check only reads the schema.");
+                    Assert.That(hasTimeouts, Is.False, "An opted-out saga reports no timeouts without querying the missing table.");
+                });
+            }
+            finally
+            {
+                // The fixture shares the state and the schema between tests.
+                Config.SagaTimeoutState.Enable(typeof(TimeoutSagaData));
+                await CreateTimeoutsTable();
+            }
+        }
 
-            Assert.That(repaired, Is.Empty);
+        [Test]
+        public async Task Startup_check_keeps_timeout_management_when_the_installer_created_the_timeouts_table()
+        {
+            var info = Config.SagaInfoCache.GetInfo(typeof(TimeoutSagaData));
+            var sagaId = await SaveNewSaga();
+
+            await DropTimeoutsTable(info);
+            await CreateTimeoutsTable();
+
+            var report = await FindUnmanageable();
+
+            Assert.That(report, Is.Empty);
+            Assert.That(Config.SagaTimeoutState.IsEnabled(typeof(TimeoutSagaData)), Is.True);
             await InSession(sagaId, async (session, context) => await Timeouts.Request(NewTimeout(sagaId, "t1", Due), session, context));
             Assert.That(await TimeoutIds(sagaId), Is.EqualTo(new[] { "t1" }));
         }
 
-        async Task<IReadOnlyDictionary<Type, string>> FindUnmanageable(bool installMissing)
+        async Task<IReadOnlyDictionary<Type, string>> FindUnmanageable()
         {
             var variant = (SqlTestVariant)Config.Variant.Values[0];
             var check = new SagaTimeoutStartupCheck(
@@ -345,10 +364,22 @@ namespace NServiceBus.PersistenceTesting.Sagas
                 PersistenceTestsConfiguration.TablePrefix,
                 new SagaTimeoutStartupCheck.Inputs
                 {
-                    ConnectionManager = new ConnectionManager(() => variant.Open()),
-                    InstallMissingTables = installMissing ? InstallTables : null
+                    ConnectionManager = new ConnectionManager(() => variant.Open())
                 });
             return await check.FindUnmanageableSagas([typeof(TimeoutSagaData)]);
+        }
+
+        async Task<bool> TimeoutsTableExists(RuntimeSagaInfo info)
+        {
+            var (commandText, tableName) = Config.Dialect.BuildTimeoutsTableExistsCommand(PersistenceTestsConfiguration.TablePrefix, info.TableSuffix);
+            await using var connection = Config.OpenConnection();
+            await connection.OpenAsync();
+            await using var command = connection.CreateCommand();
+            command.CommandText = commandText;
+            var parameter = command.CreateParameter();
+            Config.Dialect.AddParameter(parameter, "name", tableName);
+            command.Parameters.Add(parameter);
+            return Convert.ToBoolean(await command.ExecuteScalarAsync());
         }
 
         async Task DropTimeoutsTable(RuntimeSagaInfo info)
@@ -360,12 +391,11 @@ namespace NServiceBus.PersistenceTesting.Sagas
             await command.ExecuteNonQueryAsync();
         }
 
-        Task InstallTables(System.Threading.CancellationToken cancellationToken)
+        async Task CreateTimeoutsTable()
         {
-            using var connection = Config.OpenConnection();
-            connection.Open();
+            await using var connection = Config.OpenConnection();
+            await connection.OpenAsync();
             connection.ExecuteCommand(Config.CreateScriptFor(typeof(TimeoutSagaData)), "PersistenceTests");
-            return Task.CompletedTask;
         }
 
         static bool? LoadedHasTimeouts(ContextBag context, Guid sagaId) =>
