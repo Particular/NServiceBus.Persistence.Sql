@@ -143,7 +143,7 @@ public class When_controlling_saga_timeouts_with_multi_tenant_and_outbox : NServ
                     [Headers.EnclosedMessageTypes] = "NServiceBus.SagaTimeouts.RescheduleTimeout",
                     [Headers.ContentType] = "application/vnd.particular.control+json",
                     ["NServiceBus.SagaTimeouts.Protocol"] = "saga-timeouts/1.0",
-                    ["NServiceBus.SagaTimeouts.Control"] = "true",
+                    ["NServiceBus.InfrastructureMessage"] = "true",
                     // ServiceControl sends back the routing value it stored with the timeout.
                     [RoutingHeader] = requested["routing"]!.GetValue<string>()
                 };
@@ -205,7 +205,7 @@ public class When_controlling_saga_timeouts_with_multi_tenant_and_outbox : NServ
             public override async Task Invoke(ITransportReceiveContext context, Func<Task> next)
             {
                 await next();
-                if (context.Message.Headers.ContainsKey("NServiceBus.SagaTimeouts.Control"))
+                if (context.Message.Headers.ContainsKey("NServiceBus.InfrastructureMessage"))
                 {
                     // Read before the endpoint stops, because stopping drops the tables of the default database.
                     testContext.OutboxRecordsInTenantDatabase = CountOutboxRecords(MsSqlMicrosoftDataClientConnectionBuilder.MultiTenant.Build(Tenant), testContext);

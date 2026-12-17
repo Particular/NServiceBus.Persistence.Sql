@@ -119,7 +119,7 @@ public class When_controlling_saga_timeouts_with_multi_tenant : NServiceBusAccep
                     [Headers.EnclosedMessageTypes] = "NServiceBus.SagaTimeouts.RescheduleTimeout",
                     [Headers.ContentType] = "application/vnd.particular.control+json",
                     ["NServiceBus.SagaTimeouts.Protocol"] = "saga-timeouts/1.0",
-                    ["NServiceBus.SagaTimeouts.Control"] = "true",
+                    ["NServiceBus.InfrastructureMessage"] = "true",
                     // ServiceControl sends back the routing value it stored with the timeout.
                     [RoutingHeader] = requested["routing"]!.GetValue<string>()
                 };
