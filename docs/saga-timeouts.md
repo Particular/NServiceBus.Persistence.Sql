@@ -22,7 +22,9 @@ The primary key starts with `SagaId`, which serves the lookups by saga and the c
 
 ### Identifier length limits
 
-The timeouts table name is the saga table name plus `_Timeouts`. When that exceeds the database limit, the script does not create the table and the startup check opts the saga out for PostgreSQL (63 bytes) and MySQL (64 characters).
+The timeouts table name is the saga table name plus `_Timeouts`. When that exceeds the database limit, the script does not create the table and the startup check opts the saga out for SQL Server (128 characters), PostgreSQL (63 bytes) and MySQL (64 characters).
+
+On SQL Server the script measures the name at execution time, because the table prefix is not known when the script is generated. The count covers the prefix, the saga table suffix and `_Timeouts`, not the schema. The create and drop scripts skip the timeouts table and still create or drop the saga table. The startup check applies the same limit before it reads the database, so an opted-out saga loads without the timeout probe.
 
 Oracle saga table names ignore the table prefix and the pre-12.2 limit of 30 characters applies. When `<saga table>_TIMEOUTS` is longer, the table is named with the first 18 characters of the saga table name, `_T`, and 8 hexadecimal digits of the SHA-1 hash of the saga table name.
 
@@ -49,7 +51,7 @@ Opted-out sagas skip the probe on load, report no timeouts, and find no timeout 
 
 ### Multi-tenancy
 
-SQL Persistence cannot check each tenant database at startup. With `MultiTenantConnectionBuilder`, every saga is opted out until the endpoint calls `EnableSagaTimeoutManagementForMultiTenancy()`. Deploy the saga scripts to every tenant database first, because the probe reads the timeouts table whenever a saga loads.
+SQL Persistence cannot check each tenant database at startup. With `MultiTenantConnectionBuilder`, every saga is opted out until the endpoint calls `EnableSagaTimeoutManagementForMultiTenancy()`. Deploy the saga scripts to every tenant database first, because the probe reads the timeouts table whenever a saga loads. A saga whose timeouts table name is over the length limit stays opted out after that call.
 
 With multi-tenancy, SQL Persistence registers `ISagaTimeoutRouting`. Core writes `GetRouting` to the routing header of timeout events and applies the header of a control command with `ApplyRouting` when the message arrives, before the outbox or the storage session opens a connection, so the tenant callback does not run for control commands.
 
