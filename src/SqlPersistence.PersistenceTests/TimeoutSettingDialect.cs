@@ -53,6 +53,24 @@
             return impl.GetSagaTableName(tablePrefix, tableSuffix);
         }
 
+        internal override string GetSagaTimeoutsTableName(string tablePrefix, string tableSuffix) => impl.GetSagaTimeoutsTableName(tablePrefix, tableSuffix);
+
+        internal override string BuildTimeoutProbeStatement(string timeoutsTableName, string sagaTableName, string sagaCondition) =>
+            impl.BuildTimeoutProbeStatement(timeoutsTableName, sagaTableName, sagaCondition);
+
+        internal override (string CommandText, string TableName) BuildTimeoutsTableExistsCommand(string tablePrefix, string tableSuffix) =>
+            impl.BuildTimeoutsTableExistsCommand(tablePrefix, tableSuffix);
+
+        internal override bool SupportsBatchedTimeoutProbe => impl.SupportsBatchedTimeoutProbe;
+
+        internal override string ParameterPrefix => impl.ParameterPrefix;
+
+        internal override string Column(string name) => impl.Column(name);
+
+        internal override bool TimeoutsTableNameIsTooLong(string tablePrefix, string tableSuffix) => impl.TimeoutsTableNameIsTooLong(tablePrefix, tableSuffix);
+
+        internal override void ConfigureTimeoutParameter(DbParameter parameter, TimeoutParameter kind) => impl.ConfigureTimeoutParameter(parameter, kind);
+
         internal override Func<string, string> BuildSelectFromCommand(string tableName)
         {
             return impl.BuildSelectFromCommand(tableName);

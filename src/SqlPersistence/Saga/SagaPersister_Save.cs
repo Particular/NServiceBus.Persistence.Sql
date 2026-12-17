@@ -10,6 +10,8 @@ partial class SagaPersister
 {
     public Task Save(IContainSagaData sagaData, SagaCorrelationProperty correlationProperty, ISynchronizedStorageSession session, ContextBag context, CancellationToken cancellationToken = default)
     {
+        SagaTimeoutState.Record(context, sagaData.Id, sagaData.GetType(), hasTimeouts: false);
+
         return Save(sagaData, session, correlationProperty?.Value, cancellationToken);
     }
 

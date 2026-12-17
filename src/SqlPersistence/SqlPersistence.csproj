@@ -7,6 +7,7 @@
     <SignAssembly>true</SignAssembly>
     <AssemblyOriginatorKeyFile>..\NServiceBus.snk</AssemblyOriginatorKeyFile>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <NoWarn>$(NoWarn);NSBEXP0001</NoWarn>
   </PropertyGroup>
 
   <ItemGroup Label="Needed for build ordering">
@@ -16,7 +17,7 @@
 
   <ItemGroup Label="Public dependencies">
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
-    <PackageReference Include="NServiceBus" Version="10.2.11" />
+    <PackageReference Include="NServiceBus" Version="10.3.0-sagatimeouts.9" />
   </ItemGroup>
 
   <ItemGroup Label="Private dependencies">

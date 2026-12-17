@@ -22,17 +22,13 @@ public class ConfigureEndpointSqlPersistence : IConfigureEndpointTestExecution
 
         var tablePrefix = TestTableNameCleaner.Clean(endpointName, 24);
         Console.WriteLine($"Using EndpointName='{endpointName}', TablePrefix='{tablePrefix}'");
-        configuration.RegisterStartupTask(sp =>
-        {
-            setupFeature = new SetupAndTeardownDatabase(
+        // Runs as an installer so the tables exist before the saga timeout startup check looks for them.
+        DatabaseSetupInstaller.Register(configuration, installerSettings => setupFeature = new SetupAndTeardownDatabase(
                 TestContext.CurrentContext.Test.ID,
-                sp.GetRequiredService<IReadOnlySettings>(),
+                installerSettings,
                 tablePrefix,
                 OracleConnectionBuilder.Build,
-                BuildSqlDialect.Oracle);
-
-            return setupFeature;
-        });
+                BuildSqlDialect.Oracle));
 
         var persistence = configuration.UsePersistence<SqlPersistence>();
         persistence.SqlDialect<SqlDialect.Oracle>();

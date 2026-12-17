@@ -75,6 +75,9 @@
             WriteComment(writer, "PurgeObsoleteProperties");
             sqlDialectWriter.WritePurgeObsoleteProperties();
 
+            WriteComment(writer, "CreateTimeoutsTable");
+            sqlDialectWriter.WriteCreateTimeoutsTable();
+
             WriteComment(writer, "CompleteSagaScript");
             sqlDialectWriter.CreateComplete();
         }

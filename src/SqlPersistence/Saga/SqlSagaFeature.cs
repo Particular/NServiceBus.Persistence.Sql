@@ -37,11 +37,31 @@ sealed class SqlSagaFeature : Feature
         Func<string, string> nameFilter = SagaSettings.GetNameFilter(settings) ?? (sagaName => sagaName);
 
         services.AddSingleton(BuildSagaInfoCache(sqlDialect, settings, tablePrefix, nameFilter));
-        services.AddSingleton<ISagaPersister>(provider => new SagaPersister(provider.GetRequiredService<SagaInfoCache>(), sqlDialect));
+        var timeoutState = new SagaTimeoutState();
+        services.AddSingleton(timeoutState);
+        services.AddSingleton<ISagaPersister>(provider => new SagaPersister(provider.GetRequiredService<SagaInfoCache>(), sqlDialect, timeoutState));
+        services.AddSingleton<ISagaTimeoutPersister>(provider => new SagaTimeoutPersister(provider.GetRequiredService<SagaInfoCache>(), sqlDialect, timeoutState));
 
         var installerSettings = settings.GetOrDefault<InstallerSettings>();
+        var isMultiTenant = settings.EndpointIsMultiTenant();
 
-        if (!installerSettings.Disabled && !settings.EndpointIsMultiTenant())
+        if (isMultiTenant)
+        {
+            services.AddSingleton<ISagaTimeoutRouting, SagaTimeoutRouting>();
+        }
+
+        services.AddSingleton<ISagaTimeoutStartupCheck>(provider => new SagaTimeoutStartupCheck(
+            provider.GetRequiredService<SagaInfoCache>(),
+            sqlDialect,
+            timeoutState,
+            tablePrefix,
+            new SagaTimeoutStartupCheck.Inputs
+            {
+                ConnectionManager = isMultiTenant ? null : settings.GetConnectionBuilder<StorageType.Sagas>(),
+                MultiTenantOptedIn = settings.GetOrDefault<bool>(SqlPersistenceConfig.SagaTimeoutsForMultiTenancySettingsKey)
+            }));
+
+        if (!installerSettings.Disabled && !isMultiTenant)
         {
             context.AddInstaller<SagaInstaller>();
         }

@@ -19,17 +19,13 @@ public class ConfigureEndpointSqlPersistence : IConfigureEndpointTestExecution
             return Task.CompletedTask;
         }
         var tablePrefix = TestTableNameCleaner.Clean(endpointName);
-        configuration.RegisterStartupTask(sp =>
-        {
-            setupFeature = new SetupAndTeardownDatabase(
+        // Runs as an installer so the tables exist before the saga timeout startup check looks for them.
+        DatabaseSetupInstaller.Register(configuration, installerSettings => setupFeature = new SetupAndTeardownDatabase(
                 TestContext.CurrentContext.Test.ID,
-                sp.GetRequiredService<IReadOnlySettings>(),
+                installerSettings,
                 tablePrefix,
                 MsSqlMicrosoftDataClientConnectionBuilder.Build,
-                BuildSqlDialect.MsSqlServer);
-
-            return setupFeature;
-        });
+                BuildSqlDialect.MsSqlServer));
 
         var persistence = configuration.UsePersistence<SqlPersistence>();
         persistence.ConnectionBuilder(MsSqlMicrosoftDataClientConnectionBuilder.Build);

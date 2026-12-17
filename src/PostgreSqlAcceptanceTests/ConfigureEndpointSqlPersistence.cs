@@ -26,18 +26,14 @@ public class ConfigureEndpointSqlPersistence : IConfigureEndpointTestExecution
         var tablePrefix = TestTableNameCleaner.Clean(endpointName, 19);
         Console.WriteLine($"Using EndpointName='{endpointName}', TablePrefix='{tablePrefix}'");
 
-        configuration.RegisterStartupTask(sp =>
-        {
-            setupFeature = new SetupAndTeardownDatabase(
+        // Runs as an installer so the tables exist before the saga timeout startup check looks for them.
+        DatabaseSetupInstaller.Register(configuration, installerSettings => setupFeature = new SetupAndTeardownDatabase(
                 TestContext.CurrentContext.Test.ID,
-                sp.GetRequiredService<IReadOnlySettings>(),
+                installerSettings,
                 tablePrefix,
                 PostgreSqlConnectionBuilder.Build,
                 BuildSqlDialect.PostgreSql,
-                e => e.Message.Contains("duplicate key value violates unique constraint"));
-
-            return setupFeature;
-        });
+                e => e.Message.Contains("duplicate key value violates unique constraint")));
 
         var persistence = configuration.UsePersistence<SqlPersistence>();
         persistence.ConnectionBuilder(PostgreSqlConnectionBuilder.Build);
