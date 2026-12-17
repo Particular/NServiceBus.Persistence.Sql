@@ -91,6 +91,9 @@ namespace NServiceBus
             internal override string GetSagaTimeoutsTableName(string tablePrefix, string tableSuffix) =>
                 $"[{Schema}].[{tablePrefix}{tableSuffix}_Timeouts]";
 
+            internal override bool TimeoutsTableNameIsTooLong(string tablePrefix, string tableSuffix) =>
+                $"{tablePrefix}{tableSuffix}_Timeouts".Length > 128;
+
             internal override string BuildTimeoutProbeStatement(string timeoutsTableName, string sagaTableName, string sagaCondition) =>
                 sagaTableName is null
                     ? $"select case when exists (select 1 from {timeoutsTableName} where SagaId = @SagaId) then 1 else 0 end"

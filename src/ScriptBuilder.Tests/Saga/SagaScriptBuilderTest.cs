@@ -149,6 +149,27 @@ public class SagaScriptBuilderTest
     }
 
     [Test]
+    public void SqlServer_guards_the_timeouts_table_name_length_before_it_looks_the_table_up()
+    {
+        var saga = new SagaDefinition(tableSuffix: new string('A', 120), name: "LongSaga");
+
+        var createScript = SagaScriptBuilder.BuildCreateScript(saga, BuildSqlDialect.MsSqlServer);
+        var dropScript = SagaScriptBuilder.BuildDropScript(saga, BuildSqlDialect.MsSqlServer);
+
+        SqlValidator.Validate(createScript);
+        SqlValidator.Validate(dropScript);
+        const string guard = "if datalength(@timeoutsTableNameWithoutSchema) / 2 <= 128";
+        Assert.Multiple(() =>
+        {
+            Assert.That(createScript, Does.Contain(guard));
+            Assert.That(createScript.IndexOf(guard), Is.LessThan(createScript.IndexOf("object_id(@timeoutsTableName)")));
+            Assert.That(dropScript, Does.Contain(guard));
+            Assert.That(dropScript.IndexOf(guard), Is.LessThan(dropScript.IndexOf("object_id(@timeoutsTableName)")));
+            Assert.That(dropScript.IndexOf("object_id(@tableName)"), Is.GreaterThan(dropScript.IndexOf("object_id(@timeoutsTableName)")));
+        });
+    }
+
+    [Test]
     public void Oracle_shortens_a_timeouts_table_name_that_exceeds_30_characters_with_a_hash()
     {
         var saga = new SagaDefinition(tableSuffix: new string('A', 27), name: "LongSaga");

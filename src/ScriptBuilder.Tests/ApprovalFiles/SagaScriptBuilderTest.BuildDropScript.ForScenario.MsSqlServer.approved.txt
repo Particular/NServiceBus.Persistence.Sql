@@ -7,7 +7,10 @@ declare @tableNameWithoutSchema nvarchar(max) = @tablePrefix + N'theSaga';
 
 /* DropTable */
 
-declare @timeoutsTableName nvarchar(max) = '[' + @schema + '].[' + @tablePrefix + N'theSaga_Timeouts]';
+declare @timeoutsTableNameWithoutSchema nvarchar(max) = @tablePrefix + N'theSaga_Timeouts';
+if datalength(@timeoutsTableNameWithoutSchema) / 2 <= 128
+begin
+declare @timeoutsTableName nvarchar(max) = '[' + @schema + '].[' + @timeoutsTableNameWithoutSchema + ']';
 if exists
 (
     select *
@@ -20,6 +23,7 @@ begin
     declare @dropTimeoutsTable nvarchar(max);
     set @dropTimeoutsTable = 'drop table ' + @timeoutsTableName;
     exec(@dropTimeoutsTable);
+end
 end
 
 if exists

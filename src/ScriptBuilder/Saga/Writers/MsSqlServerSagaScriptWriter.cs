@@ -186,7 +186,10 @@ end
     public void WriteCreateTimeoutsTable()
     {
         writer.Write($@"
-declare @timeoutsTableName nvarchar(max) = '[' + @schema + '].[' + @tablePrefix + N'{saga.TableSuffix}_Timeouts]';
+declare @timeoutsTableNameWithoutSchema nvarchar(max) = @tablePrefix + N'{saga.TableSuffix}_Timeouts';
+if datalength(@timeoutsTableNameWithoutSchema) / 2 <= 128
+begin
+declare @timeoutsTableName nvarchar(max) = '[' + @schema + '].[' + @timeoutsTableNameWithoutSchema + ']';
 if not exists
 (
     select *
@@ -214,13 +217,17 @@ set @createTimeoutsTable = '
 ';
 exec(@createTimeoutsTable);
 end
+end
 ");
     }
 
     public void WriteDropTable()
     {
         writer.Write($@"
-declare @timeoutsTableName nvarchar(max) = '[' + @schema + '].[' + @tablePrefix + N'{saga.TableSuffix}_Timeouts]';
+declare @timeoutsTableNameWithoutSchema nvarchar(max) = @tablePrefix + N'{saga.TableSuffix}_Timeouts';
+if datalength(@timeoutsTableNameWithoutSchema) / 2 <= 128
+begin
+declare @timeoutsTableName nvarchar(max) = '[' + @schema + '].[' + @timeoutsTableNameWithoutSchema + ']';
 if exists
 (
     select *
@@ -233,6 +240,7 @@ begin
     declare @dropTimeoutsTable nvarchar(max);
     set @dropTimeoutsTable = 'drop table ' + @timeoutsTableName;
     exec(@dropTimeoutsTable);
+end
 end
 
 if exists

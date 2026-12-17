@@ -166,7 +166,10 @@ exec sp_executesql @dropPropertiesQuery
 
 /* CreateTimeoutsTable */
 
-declare @timeoutsTableName nvarchar(max) = '[' + @schema + '].[' + @tablePrefix + N'theSaga_Timeouts]';
+declare @timeoutsTableNameWithoutSchema nvarchar(max) = @tablePrefix + N'theSaga_Timeouts';
+if datalength(@timeoutsTableNameWithoutSchema) / 2 <= 128
+begin
+declare @timeoutsTableName nvarchar(max) = '[' + @schema + '].[' + @timeoutsTableNameWithoutSchema + ']';
 if not exists
 (
     select *
@@ -193,6 +196,7 @@ set @createTimeoutsTable = '
     )
 ';
 exec(@createTimeoutsTable);
+end
 end
 
 /* CompleteSagaScript */

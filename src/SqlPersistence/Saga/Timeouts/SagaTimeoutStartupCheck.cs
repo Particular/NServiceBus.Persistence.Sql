@@ -22,12 +22,27 @@ sealed class SagaTimeoutStartupCheck(
     public async Task<IReadOnlyDictionary<Type, string>> FindUnmanageableSagas(IReadOnlyCollection<Type> sagaDataTypes, CancellationToken cancellationToken = default)
     {
         var result = new Dictionary<Type, string>();
+        var checkable = new List<Type>();
+
+        // Before the multi-tenant return, so a name that cannot exist never reaches a tenant database.
+        foreach (var type in sagaDataTypes)
+        {
+            var sagaInfo = sagaInfoCache.GetInfo(type);
+            if (sagaInfo.TimeoutsTableNameIsTooLong)
+            {
+                result[type] = $"The timeouts table name {sagaInfo.TimeoutsTableName} exceeds the identifier length limit of {sqlDialect.Name}. Shorten the saga table name with the table suffix or the endpoint table prefix.";
+            }
+            else
+            {
+                checkable.Add(type);
+            }
+        }
 
         if (environment.ConnectionManager is null)
         {
             if (!environment.MultiTenantOptedIn)
             {
-                foreach (var type in sagaDataTypes)
+                foreach (var type in checkable)
                 {
                     result[type] = "SQL Persistence cannot check which tenant databases have the saga timeouts tables. Deploy the saga scripts to every tenant database and call EnableSagaTimeoutManagementForMultiTenancy().";
                 }
@@ -36,7 +51,7 @@ sealed class SagaTimeoutStartupCheck(
             return Publish(result);
         }
 
-        var missing = await FindMissing(sagaDataTypes, result, cancellationToken).ConfigureAwait(false);
+        var missing = await FindMissing(checkable, cancellationToken).ConfigureAwait(false);
 
         foreach (var (type, tableName) in missing)
         {
@@ -46,7 +61,7 @@ sealed class SagaTimeoutStartupCheck(
         return Publish(result);
     }
 
-    async Task<List<(Type, string)>> FindMissing(IReadOnlyCollection<Type> sagaDataTypes, Dictionary<Type, string> result, CancellationToken cancellationToken)
+    async Task<List<(Type, string)>> FindMissing(List<Type> sagaDataTypes, CancellationToken cancellationToken)
     {
         var missing = new List<(Type, string)>();
 
@@ -55,12 +70,6 @@ sealed class SagaTimeoutStartupCheck(
         foreach (var type in sagaDataTypes)
         {
             var sagaInfo = sagaInfoCache.GetInfo(type);
-            if (sagaInfo.TimeoutsTableNameIsTooLong)
-            {
-                result[type] = $"The timeouts table name {sagaInfo.TimeoutsTableName} exceeds the identifier length limit of {sqlDialect.Name}. Shorten the saga table name with the table suffix or the endpoint table prefix.";
-                continue;
-            }
-
             if (!await TableExists(connection, sagaInfo, cancellationToken).ConfigureAwait(false))
             {
                 missing.Add((type, sagaInfo.TimeoutsTableName));
