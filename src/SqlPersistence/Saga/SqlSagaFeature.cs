@@ -58,8 +58,7 @@ sealed class SqlSagaFeature : Feature
             new SagaTimeoutStartupCheck.Inputs
             {
                 ConnectionManager = isMultiTenant ? null : settings.GetConnectionBuilder<StorageType.Sagas>(),
-                MultiTenantOptedIn = settings.GetOrDefault<bool>(SqlPersistenceConfig.SagaTimeoutsForMultiTenancySettingsKey),
-                InstallMissingTables = installerSettings.Disabled || isMultiTenant ? null : cancellationToken => new SagaInstaller(settings).Install(null, cancellationToken)
+                MultiTenantOptedIn = settings.GetOrDefault<bool>(SqlPersistenceConfig.SagaTimeoutsForMultiTenancySettingsKey)
             }));
 
         if (!installerSettings.Disabled && !isMultiTenant)

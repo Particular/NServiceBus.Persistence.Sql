@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using NServiceBus;
-using NServiceBus.Logging;
 using NServiceBus.Sagas;
 
 sealed class SagaTimeoutStartupCheck(
@@ -18,8 +17,6 @@ sealed class SagaTimeoutStartupCheck(
         // Null when the connection depends on the message, as with multi-tenancy.
         public IConnectionManager ConnectionManager { get; init; }
         public bool MultiTenantOptedIn { get; init; }
-        // Null when installers are disabled.
-        public Func<CancellationToken, Task> InstallMissingTables { get; init; }
     }
 
     public async Task<IReadOnlyDictionary<Type, string>> FindUnmanageableSagas(IReadOnlyCollection<Type> sagaDataTypes, CancellationToken cancellationToken = default)
@@ -40,19 +37,6 @@ sealed class SagaTimeoutStartupCheck(
         }
 
         var missing = await FindMissing(sagaDataTypes, result, cancellationToken).ConfigureAwait(false);
-
-        if (missing.Count > 0 && environment.InstallMissingTables is not null)
-        {
-            try
-            {
-                await environment.InstallMissingTables(cancellationToken).ConfigureAwait(false);
-                missing = await FindMissing(sagaDataTypes, result, cancellationToken).ConfigureAwait(false);
-            }
-            catch (Exception ex) when (!ex.IsCausedBy(cancellationToken))
-            {
-                log.Warn("Creating the saga timeouts tables with the installer failed.", ex);
-            }
-        }
 
         foreach (var (type, tableName) in missing)
         {
@@ -106,6 +90,4 @@ sealed class SagaTimeoutStartupCheck(
 
         return result;
     }
-
-    static readonly ILog log = LogManager.GetLogger<SagaTimeoutStartupCheck>();
 }
