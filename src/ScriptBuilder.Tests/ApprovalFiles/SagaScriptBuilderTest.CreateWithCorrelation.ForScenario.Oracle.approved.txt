@@ -4,7 +4,7 @@
 /* Initialize */
 
 declare
-  sqlStatement varchar2(500);
+  sqlStatement varchar2(2000);
   dataType varchar2(30);
   n number(10);
   currentSchema varchar2(500);
@@ -95,6 +95,41 @@ loop
 
   execute immediate sqlStatement;
 end loop;
+
+/* CreateTimeoutsTable */
+
+  select count(*) into n from user_tables where table_name = 'THESAGA_TIMEOUTS';
+  if(n = 0)
+  then
+
+    sqlStatement :=
+       'create table "THESAGA_TIMEOUTS"
+       (
+          sagaid varchar2(38) not null,
+          timeoutid varchar2(38) not null,
+          messageid varchar2(38) not null,
+          version number(19) not null,
+          typename nvarchar2(256) not null,
+          dueutc timestamp(7) not null,
+          contenttype varchar2(128),
+          payload blob,
+          headers clob not null,
+          constraint "TMOPK_F79E710E633E95781EC919" primary key
+          (
+            sagaid,
+            timeoutid
+          )
+          enable,
+          constraint "TMOFK_F18B9E9AC7739BD9B31EE3" foreign key
+          (
+            sagaid
+          )
+          references "THESAGA" (id) on delete cascade
+        )';
+
+    execute immediate sqlStatement;
+
+  end if;
 
 /* CompleteSagaScript */
 end;

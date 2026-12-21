@@ -1,4 +1,4 @@
-﻿
+
 /* TableNameVariable */
 
 set @tableNameQuoted = concat('`', @tablePrefix, 'theSaga`');
@@ -6,6 +6,14 @@ set @tableNameNonQuoted = concat(@tablePrefix, 'theSaga');
 
 
 /* DropTable */
+
+set @dropTimeoutsTable = IF(
+    char_length(concat(@tablePrefix, 'theSaga_Timeouts')) <= 64,
+    concat('drop table if exists `', @tablePrefix, 'theSaga_Timeouts`'),
+    'select \'Timeouts table name too long\' status');
+prepare script from @dropTimeoutsTable;
+execute script;
+deallocate prepare script;
 
 set @dropTable = concat('drop table if exists ', @tableNameQuoted);
 prepare script from @dropTable;

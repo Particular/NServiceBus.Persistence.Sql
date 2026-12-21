@@ -183,9 +183,58 @@ end
 ");
     }
 
+    public void WriteCreateTimeoutsTable()
+    {
+        writer.Write($@"
+declare @timeoutsTableName nvarchar(max) = '[' + @schema + '].[' + @tablePrefix + N'{saga.TableSuffix}_Timeouts]';
+if not exists
+(
+    select *
+    from sys.objects
+    where
+        object_id = object_id(@timeoutsTableName) and
+        type in ('U')
+)
+begin
+declare @createTimeoutsTable nvarchar(max);
+set @createTimeoutsTable = '
+    create table ' + @timeoutsTableName + '(
+        SagaId uniqueidentifier not null,
+        TimeoutId varchar(38) not null,
+        MessageId varchar(38) not null,
+        Version bigint not null,
+        TypeName nvarchar(256) not null,
+        DueUtc datetime2(7) not null,
+        ContentType varchar(128) not null,
+        Payload varbinary(max) null,
+        Headers nvarchar(max) not null,
+        primary key (SagaId, TimeoutId),
+        foreign key (SagaId) references ' + @tableName + '(Id) on delete cascade
+    )
+';
+exec(@createTimeoutsTable);
+end
+");
+    }
+
     public void WriteDropTable()
     {
-        writer.Write(@"
+        writer.Write($@"
+declare @timeoutsTableName nvarchar(max) = '[' + @schema + '].[' + @tablePrefix + N'{saga.TableSuffix}_Timeouts]';
+if exists
+(
+    select *
+    from sys.objects
+    where
+        object_id = object_id(@timeoutsTableName)
+        and type in ('U')
+)
+begin
+    declare @dropTimeoutsTable nvarchar(max);
+    set @dropTimeoutsTable = 'drop table ' + @timeoutsTableName;
+    exec(@dropTimeoutsTable);
+end
+
 if exists
 (
     select *

@@ -201,9 +201,46 @@ deallocate prepare script;
 ");
     }
 
+    public void WriteCreateTimeoutsTable()
+    {
+        // MySQL rejects identifiers longer than 64 characters, so a saga with a long table name gets no timeouts table.
+        writer.Write($@"
+set @timeoutsTableNameNonQuoted = concat(@tablePrefix, '{saga.TableSuffix}_Timeouts');
+set @timeoutsTableNameQuoted = concat('`', @timeoutsTableNameNonQuoted, '`');
+set @createTimeoutsTable = IF(
+    char_length(@timeoutsTableNameNonQuoted) <= 64,
+    concat('
+    create table if not exists ', @timeoutsTableNameQuoted, '(
+        SagaId varchar(38) not null,
+        TimeoutId varchar(38) not null,
+        MessageId varchar(38) not null,
+        Version bigint not null,
+        TypeName varchar(256) character set utf8mb4 not null,
+        DueUtc datetime(6) not null,
+        ContentType varchar(128) character set utf8mb4 not null,
+        Payload longblob null,
+        Headers longtext character set utf8mb4 not null,
+        primary key (SagaId, TimeoutId),
+        constraint `FK_Timeouts_', md5(@timeoutsTableNameNonQuoted), '` foreign key (SagaId) references ', @tableNameQuoted, '(Id) on delete cascade
+    ) default charset=ascii;
+'), 'select \'Timeouts table name too long\' status');
+prepare script from @createTimeoutsTable;
+execute script;
+deallocate prepare script;
+");
+    }
+
     public void WriteDropTable()
     {
-        writer.Write(@"
+        writer.Write($@"
+set @dropTimeoutsTable = IF(
+    char_length(concat(@tablePrefix, '{saga.TableSuffix}_Timeouts')) <= 64,
+    concat('drop table if exists `', @tablePrefix, '{saga.TableSuffix}_Timeouts`'),
+    'select \'Timeouts table name too long\' status');
+prepare script from @dropTimeoutsTable;
+execute script;
+deallocate prepare script;
+
 set @dropTable = concat('drop table if exists ', @tableNameQuoted);
 prepare script from @dropTable;
 execute script;

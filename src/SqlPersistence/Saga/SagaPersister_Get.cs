@@ -22,7 +22,7 @@ partial class SagaPersister
     {
         var sagaInfo = sagaInfoCache.GetInfo(typeof(TSagaData));
         var commandText = sagaInfo.SelectFromCommandBuilder(whereClause);
-        return GetSagaData<TSagaData>(session, commandText, sagaInfo, appendParameters, cancellationToken);
+        return GetSagaData<TSagaData>(session, commandText, sagaInfo, appendParameters, probesTimeouts: false, cancellationToken);
     }
 
     public async Task<TSagaData> Get<TSagaData>(string propertyName, object propertyValue, ISynchronizedStorageSession session, ContextBag context, CancellationToken cancellationToken = default)
@@ -38,14 +38,15 @@ partial class SagaPersister
         var sagaInfo = sagaInfoCache.GetInfo(typeof(TSagaData));
 
         ValidatePropertyName<TSagaData>(propertyName, sagaInfo);
-        var commandText = sagaInfo.GetByCorrelationPropertyCommand;
+        var probesTimeouts = ProbesTimeouts(sagaInfo, sagaInfo.GetByCorrelationPropertyWithTimeoutProbeCommand);
+        var commandText = probesTimeouts ? sagaInfo.GetByCorrelationPropertyWithTimeoutProbeCommand : sagaInfo.GetByCorrelationPropertyCommand;
         return GetSagaData<TSagaData>(session, commandText, sagaInfo,
             appendParameters: (parameterBuilder, append) =>
             {
                 var parameter = parameterBuilder();
                 sqlDialect.AddParameter(parameter, "propertyValue", propertyValue);
                 append(parameter);
-            }, cancellationToken);
+            }, probesTimeouts, cancellationToken);
     }
 
     public async Task<TSagaData> Get<TSagaData>(Guid sagaId, ISynchronizedStorageSession session, ContextBag context, CancellationToken cancellationToken = default)
@@ -59,16 +60,21 @@ partial class SagaPersister
         where TSagaData : class, IContainSagaData
     {
         var sagaInfo = sagaInfoCache.GetInfo(typeof(TSagaData));
-        return GetSagaData<TSagaData>(session, sagaInfo.GetBySagaIdCommand, sagaInfo,
+        var probesTimeouts = ProbesTimeouts(sagaInfo, sagaInfo.GetBySagaIdWithTimeoutProbeCommand);
+        return GetSagaData<TSagaData>(session, probesTimeouts ? sagaInfo.GetBySagaIdWithTimeoutProbeCommand : sagaInfo.GetBySagaIdCommand, sagaInfo,
             appendParameters: (parameterBuilder, append) =>
             {
                 var parameter = parameterBuilder();
                 sqlDialect.AddParameter(parameter, "Id", sagaId);
                 append(parameter);
-            }, cancellationToken);
+            }, probesTimeouts, cancellationToken);
     }
 
-    static async Task<Concurrency<TSagaData>> GetSagaData<TSagaData>(ISynchronizedStorageSession session, string commandText, RuntimeSagaInfo sagaInfo, ParameterAppender appendParameters, CancellationToken cancellationToken)
+    // The probe rides along with the saga load, so it only runs for sagas whose timeouts table is known to be deployed.
+    bool ProbesTimeouts(RuntimeSagaInfo sagaInfo, string probeCommand) =>
+        timeoutState is not null && probeCommand is not null && timeoutState.IsEnabled(sagaInfo.SagaDataType);
+
+    static async Task<Concurrency<TSagaData>> GetSagaData<TSagaData>(ISynchronizedStorageSession session, string commandText, RuntimeSagaInfo sagaInfo, ParameterAppender appendParameters, bool probesTimeouts, CancellationToken cancellationToken)
         where TSagaData : class, IContainSagaData
     {
         var sqlSession = session.SqlPersistenceSession();
@@ -80,8 +86,9 @@ partial class SagaPersister
             var dbCommand = command.InnerCommand;
             appendParameters(dbCommand.CreateParameter, parameter => dbCommand.Parameters.Add(parameter));
 
+            // SingleRow stops SqlClient from advancing to the timeout probe result set
             // to avoid loading into memory SequentialAccess is required which means each fields needs to be accessed
-            using (var dataReader = await command.ExecuteReaderAsync(CommandBehavior.SingleRow | CommandBehavior.SequentialAccess, cancellationToken).ConfigureAwait(false))
+            using (var dataReader = await command.ExecuteReaderAsync(probesTimeouts ? CommandBehavior.SequentialAccess : CommandBehavior.SingleRow | CommandBehavior.SequentialAccess, cancellationToken).ConfigureAwait(false))
             {
                 if (!await dataReader.ReadAsync(cancellationToken).ConfigureAwait(false))
                 {
@@ -93,14 +100,23 @@ partial class SagaPersister
                 var sagaTypeVersion = Version.Parse(sagaTypeVersionString);
                 var concurrency = await dataReader.GetFieldValueAsync<int>(2, cancellationToken).ConfigureAwait(false);
                 ReadMetadata(dataReader, out var originator, out var originalMessageId);
+                TSagaData sagaData;
                 using (var textReader = dataReader.GetTextReader(4))
                 {
-                    var sagaData = sagaInfo.FromString<TSagaData>(textReader, sagaTypeVersion);
-                    sagaData.Id = id;
-                    sagaData.Originator = originator;
-                    sagaData.OriginalMessageId = originalMessageId;
-                    return new Concurrency<TSagaData>(sagaData, concurrency);
+                    sagaData = sagaInfo.FromString<TSagaData>(textReader, sagaTypeVersion);
                 }
+
+                sagaData.Id = id;
+                sagaData.Originator = originator;
+                sagaData.OriginalMessageId = originalMessageId;
+
+                bool? hasTimeouts = null;
+                if (probesTimeouts && await dataReader.NextResultAsync(cancellationToken).ConfigureAwait(false) && await dataReader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    hasTimeouts = Convert.ToBoolean(dataReader.GetValue(0));
+                }
+
+                return new Concurrency<TSagaData>(sagaData, concurrency, hasTimeouts);
             }
         }
     }
@@ -136,6 +152,7 @@ partial class SagaPersister
             return null;
         }
         context.Set("NServiceBus.Persistence.Sql.Concurrency", result.Version);
+        SagaTimeoutState.Record(context, result.Data.Id, result.Data.GetType(), result.HasTimeouts);
         return result.Data;
     }
 }

@@ -24,7 +24,7 @@
             });
 
             Supports<StorageType.Outbox, SqlOutboxFeature>();
-            Supports<StorageType.Sagas, SqlSagaFeature>(new StorageType.SagasOptions { SupportsFinders = true });
+            Supports<StorageType.Sagas, SqlSagaFeature>(new StorageType.SagasOptions { SupportsFinders = true, SupportsTimeoutManagement = true });
             Supports<StorageType.Subscriptions, SqlSubscriptionFeature>();
         }
 

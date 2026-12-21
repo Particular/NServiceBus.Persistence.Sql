@@ -22,7 +22,7 @@ sealed class AdoNetSqlOutboxTransaction(
     public async Task Begin(ContextBag context, CancellationToken cancellationToken = default)
     {
         var incomingMessage = context.GetIncomingMessage();
-        Connection = await connectionManager.OpenConnection(incomingMessage, cancellationToken).ConfigureAwait(false);
+        Connection = await connectionManager.OpenConnection(context, cancellationToken).ConfigureAwait(false);
         Transaction = await Connection.BeginTransactionAsync(isolationLevel, cancellationToken).ConfigureAwait(false);
         await concurrencyControlStrategy.Begin(incomingMessage.MessageId, Connection, Transaction, cancellationToken).ConfigureAwait(false);
     }

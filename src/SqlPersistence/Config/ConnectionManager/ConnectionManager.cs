@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Data.Common;
+using NServiceBus.Extensibility;
 using NServiceBus.Transport;
 
 class ConnectionManager : IConnectionManager
@@ -10,5 +11,5 @@ class ConnectionManager : IConnectionManager
 
     public DbConnection BuildNonContextual() => connectionBuilder();
 
-    public DbConnection Build(IncomingMessage incomingMessage) => connectionBuilder();
+    public DbConnection Build(IncomingMessage incomingMessage, ContextBag context) => connectionBuilder();
 }

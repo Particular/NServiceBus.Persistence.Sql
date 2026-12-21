@@ -72,6 +72,26 @@ drop column "' || columnToDelete || '"';
     execute script;
 end loop;
 
+/* CreateTimeoutsTable */
+
+        if octet_length(tableNameNonQuoted) + 9 <= 63 then
+            script = 'create table if not exists "' || schema || '"."' || tableNameNonQuoted || '_Timeouts"
+(
+    "SagaId" uuid not null,
+    "TimeoutId" character varying(38) not null,
+    "MessageId" character varying(38) not null,
+    "Version" bigint not null,
+    "TypeName" character varying(256) not null,
+    "DueUtc" timestamp with time zone not null,
+    "ContentType" character varying(128) not null,
+    "Payload" bytea,
+    "Headers" text not null,
+    primary key("SagaId", "TimeoutId"),
+    foreign key("SagaId") references "' || schema || '"."' || tableNameNonQuoted || '"("Id") on delete cascade
+);';
+            execute script;
+        end if;
+
 /* CompleteSagaScript */
 
         return 0;

@@ -109,4 +109,35 @@ where
         column_name <> N'Correlation_CorrelationProperty';
 exec sp_executesql @dropPropertiesQuery
 
+/* CreateTimeoutsTable */
+
+declare @timeoutsTableName nvarchar(max) = '[' + @schema + '].[' + @tablePrefix + N'theSaga_Timeouts]';
+if not exists
+(
+    select *
+    from sys.objects
+    where
+        object_id = object_id(@timeoutsTableName) and
+        type in ('U')
+)
+begin
+declare @createTimeoutsTable nvarchar(max);
+set @createTimeoutsTable = '
+    create table ' + @timeoutsTableName + '(
+        SagaId uniqueidentifier not null,
+        TimeoutId varchar(38) not null,
+        MessageId varchar(38) not null,
+        Version bigint not null,
+        TypeName nvarchar(256) not null,
+        DueUtc datetime2(7) not null,
+        ContentType varchar(128) not null,
+        Payload varbinary(max) null,
+        Headers nvarchar(max) not null,
+        primary key (SagaId, TimeoutId),
+        foreign key (SagaId) references ' + @tableName + '(Id) on delete cascade
+    )
+';
+exec(@createTimeoutsTable);
+end
+
 /* CompleteSagaScript */

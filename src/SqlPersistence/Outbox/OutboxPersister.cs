@@ -68,7 +68,7 @@ class OutboxPersister : IOutboxStorage
 
     public async Task SetAsDispatched(string messageId, ContextBag context, CancellationToken cancellationToken = default)
     {
-        using (var connection = await connectionManager.OpenConnection(context.GetIncomingMessage(), cancellationToken).ConfigureAwait(false))
+        using (var connection = await connectionManager.OpenConnection(context, cancellationToken).ConfigureAwait(false))
         using (var command = sqlDialect.CreateCommand(connection))
         {
             command.CommandText = outboxCommands.SetAsDispatched;
@@ -81,7 +81,7 @@ class OutboxPersister : IOutboxStorage
     public async Task<OutboxMessage> Get(string messageId, ContextBag context, CancellationToken cancellationToken = default)
     {
         using (new TransactionScope(TransactionScopeOption.Suppress, TransactionScopeAsyncFlowOption.Enabled))
-        using (var connection = await connectionManager.OpenConnection(context.GetIncomingMessage(), cancellationToken).ConfigureAwait(false))
+        using (var connection = await connectionManager.OpenConnection(context, cancellationToken).ConfigureAwait(false))
         using (var transaction = connection.BeginTransaction(IsolationLevel.ReadCommitted))
         {
             OutboxMessage result;

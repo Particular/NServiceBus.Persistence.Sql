@@ -1,4 +1,4 @@
-﻿
+
 /* TableNameVariable */
 
 declare @tableName nvarchar(max) = '[' + @schema + '].[' + @tablePrefix + N'theSaga]';
@@ -6,6 +6,21 @@ declare @tableNameWithoutSchema nvarchar(max) = @tablePrefix + N'theSaga';
 
 
 /* DropTable */
+
+declare @timeoutsTableName nvarchar(max) = '[' + @schema + '].[' + @tablePrefix + N'theSaga_Timeouts]';
+if exists
+(
+    select *
+    from sys.objects
+    where
+        object_id = object_id(@timeoutsTableName)
+        and type in ('U')
+)
+begin
+    declare @dropTimeoutsTable nvarchar(max);
+    set @dropTimeoutsTable = 'drop table ' + @timeoutsTableName;
+    exec(@dropTimeoutsTable);
+end
 
 if exists
 (

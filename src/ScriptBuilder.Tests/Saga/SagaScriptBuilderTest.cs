@@ -111,4 +111,60 @@ public class SagaScriptBuilderTest
 
         Approver.Verify(script, scenario: "ForScenario." + sqlDialect);
     }
+
+    [Test]
+    [TestCase(BuildSqlDialect.MsSqlServer)]
+    [TestCase(BuildSqlDialect.MySql)]
+    [TestCase(BuildSqlDialect.Oracle)]
+    [TestCase(BuildSqlDialect.PostgreSql)]
+    public void Create_script_adds_guarded_timeouts_table_that_cascades_from_the_saga_table(BuildSqlDialect sqlDialect)
+    {
+        var saga = new SagaDefinition(tableSuffix: "theSaga", name: "theSaga");
+
+        var script = SagaScriptBuilder.BuildCreateScript(saga, sqlDialect);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(script, Does.Contain("_Timeouts").IgnoreCase);
+            Assert.That(script, Does.Contain("on delete cascade"));
+            Assert.That(script, Does.Contain(sqlDialect == BuildSqlDialect.Oracle ? "if(n = 0)" : "exists").IgnoreCase);
+        });
+    }
+
+    [Test]
+    [TestCase(BuildSqlDialect.MsSqlServer)]
+    [TestCase(BuildSqlDialect.MySql)]
+    [TestCase(BuildSqlDialect.Oracle)]
+    [TestCase(BuildSqlDialect.PostgreSql)]
+    public void Drop_script_drops_the_timeouts_table_before_the_saga_table(BuildSqlDialect sqlDialect)
+    {
+        var saga = new SagaDefinition(tableSuffix: "theSaga", name: "theSaga");
+
+        var script = SagaScriptBuilder.BuildDropScript(saga, sqlDialect);
+
+        var timeoutsDrop = script.IndexOf("_Timeouts", System.StringComparison.OrdinalIgnoreCase);
+        Assert.That(timeoutsDrop, Is.GreaterThanOrEqualTo(0));
+        var sagaDrop = script.LastIndexOf("drop table", System.StringComparison.OrdinalIgnoreCase);
+        Assert.That(sagaDrop, Is.GreaterThan(timeoutsDrop));
+    }
+
+    [Test]
+    public void Oracle_shortens_a_timeouts_table_name_that_exceeds_30_characters_with_a_hash()
+    {
+        var saga = new SagaDefinition(tableSuffix: new string('A', 27), name: "LongSaga");
+
+        var script = SagaScriptBuilder.BuildCreateScript(saga, BuildSqlDialect.Oracle);
+
+        Assert.That(script, Does.Match("create table \"AAAAAAAAAAAAAAAAAA_T[0-9A-F]{8}\""));
+    }
+
+    [Test]
+    public void Oracle_uses_the_plain_timeouts_table_name_when_it_fits_30_characters()
+    {
+        var saga = new SagaDefinition(tableSuffix: new string('A', 21), name: "LongSaga");
+
+        var script = SagaScriptBuilder.BuildCreateScript(saga, BuildSqlDialect.Oracle);
+
+        Assert.That(script, Does.Contain("create table \"AAAAAAAAAAAAAAAAAAAAA_TIMEOUTS\""));
+    }
 }
