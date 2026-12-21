@@ -38,7 +38,7 @@ jobs:
         - name: Setup WSL
           uses: Particular/setup-wsl-action@v1.3.0
         - name: Azure login
-          uses: azure/login@v3.1.0
+          uses: azure/login@v3.1.1
           if: matrix.engine == 'Oracle' && matrix.name == 'Windows'
           with:
             creds: ${{ secrets.AZURE_ACI_CREDENTIALS }}
