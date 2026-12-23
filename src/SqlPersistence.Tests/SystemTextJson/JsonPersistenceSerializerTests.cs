@@ -71,6 +71,70 @@ public class JsonPersistenceSerializerTests
     public void EmptyReaderThrowsSerializationException() =>
         Assert.Throws<SerializationException>(() => JsonPersistenceSerializer.Deserialize(new StringReader(""), TypeInfo));
 
+    [Test]
+    public void NonGenericSerializeWritesWhatJsonSerializerWrites()
+    {
+        var options = new JsonSerializerOptions
+        {
+            TypeInfoResolver = new DefaultJsonTypeInfoResolver(),
+            Encoder = NonAsciiPreservingJavaScriptEncoder.Instance,
+            WriteIndented = true,
+            IndentCharacter = '\t',
+            IndentSize = 1,
+            NewLine = "\n"
+        };
+        var value = new SeamValue { Text = "Zürich <&> " + Emoji, Number = 1.5, Values = [1, 2] };
+        var typeInfo = options.GetTypeInfo(typeof(SeamValue));
+
+        var json = JsonPersistenceSerializer.Serialize(value, typeInfo);
+
+        Assert.That(json, Is.EqualTo(JsonSerializer.Serialize(value, typeInfo)));
+    }
+
+    [Test]
+    public void NonGenericDeserializeReadsWithTheTypeInformation([Values] ReaderKind readerKind)
+    {
+        var typeInfo = new JsonSerializerOptions { TypeInfoResolver = new DefaultJsonTypeInfoResolver() }.GetTypeInfo(typeof(SeamValue));
+
+        var result = JsonPersistenceSerializer.Deserialize(CreateReader("{\"Text\":\"ü\",\"Number\":2,\"Values\":[3]}", readerKind), typeInfo);
+
+        Assert.That(result, Is.TypeOf<SeamValue>());
+        var value = (SeamValue)result;
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(value.Text, Is.EqualTo("ü"));
+            Assert.That(value.Number, Is.EqualTo(2));
+            Assert.That(value.Values, Is.EqualTo(new[] { 3 }));
+        }
+    }
+
+    [TestCase("")]
+    [TestCase("[]")]
+    [TestCase("{\"Number\":\"x\"}")]
+    public void NonGenericDeserializeWrapsFailuresInSerializationException(string json)
+    {
+        var typeInfo = new JsonSerializerOptions { TypeInfoResolver = new DefaultJsonTypeInfoResolver() }.GetTypeInfo(typeof(SeamValue));
+
+        var exception = Assert.Throws<SerializationException>(() => JsonPersistenceSerializer.Deserialize(new StringReader(json), typeInfo));
+
+        Assert.That(exception.InnerException, Is.InstanceOf<JsonException>());
+    }
+
+    [Test]
+    public void NonGenericDeserializeReturnsNullForANullDocument()
+    {
+        var typeInfo = new JsonSerializerOptions { TypeInfoResolver = new DefaultJsonTypeInfoResolver() }.GetTypeInfo(typeof(SeamValue));
+
+        Assert.That(JsonPersistenceSerializer.Deserialize(new StringReader("null"), typeInfo), Is.Null);
+    }
+
+    public class SeamValue
+    {
+        public string Text { get; set; }
+        public double Number { get; set; }
+        public int[] Values { get; set; }
+    }
+
     static string Quote(string value) => "\"" + value + "\"";
 
     static TextReader CreateReader(string text, ReaderKind kind) => kind switch

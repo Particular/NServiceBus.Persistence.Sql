@@ -295,4 +295,65 @@ public class SagaMetadataGeneratorTests
             .Approve()
             .AssertRunsAreEqual();
     }
+
+    [Test]
+    [TestCase("positional", "SqlSaga(\"OrderId\", \"LegacyOrderId\", \"CustomTableName\"{0})", "SystemTextJson")]
+    [TestCase("positional", "SqlSaga(\"OrderId\", \"LegacyOrderId\", \"CustomTableName\"{0})", "NewtonsoftJson")]
+    [TestCase("namedColon", "SqlSaga(correlationProperty: \"OrderId\", transitionalCorrelationProperty: \"LegacyOrderId\", tableSuffix: \"CustomTableName\"{0})", "SystemTextJson")]
+    [TestCase("namedColon", "SqlSaga(correlationProperty: \"OrderId\", transitionalCorrelationProperty: \"LegacyOrderId\", tableSuffix: \"CustomTableName\"{0})", "NewtonsoftJson")]
+    [TestCase("namedEqualsOnly", "SqlSaga({0})", "SystemTextJson")]
+    [TestCase("namedEqualsOnly", "SqlSaga({0})", "NewtonsoftJson")]
+    [TestCase("mixed", "SqlSaga(\"OrderId\", tableSuffix: \"CustomTableName\"{0})", "SystemTextJson")]
+    [TestCase("mixed", "SqlSaga(\"OrderId\", tableSuffix: \"CustomTableName\"{0})", "NewtonsoftJson")]
+    public void NewInstanceSerializerDoesNotChangeOutput(string argumentForm, string attributeTemplate, string serializer)
+    {
+        var namedProperty = $"NewInstanceSerializer = SagaDataSerializer.{serializer}";
+        var attributeWithProperty = attributeTemplate.Contains("({0})")
+            ? string.Format(attributeTemplate, namedProperty)
+            : string.Format(attributeTemplate, $", {namedProperty}");
+        var attributeWithoutProperty = attributeTemplate.Contains("({0})")
+            ? "SqlSaga"
+            : string.Format(attributeTemplate, "");
+
+        var withProperty = RunWithAttribute(attributeWithProperty)
+            .WithScenarioName(argumentForm)
+            .Run()
+            .Approve()
+            .AssertRunsAreEqual()
+            .GetCompilationOutput();
+        var withoutProperty = RunWithAttribute(attributeWithoutProperty)
+            .Run()
+            .GetCompilationOutput();
+
+        Assert.That(withProperty, Is.EqualTo(withoutProperty));
+
+        static SourceGeneratorTest RunWithAttribute(string attribute)
+        {
+            var code = $$"""
+                         using System.Threading.Tasks;
+                         using NServiceBus;
+                         using NServiceBus.Persistence.Sql;
+
+                         [{{attribute}}]
+                         public class OrderSaga : Saga<OrderSagaData>, IAmStartedByMessages<StartOrder>
+                         {
+                             protected override void ConfigureHowToFindSaga(SagaPropertyMapper<OrderSagaData> mapper)
+                             {
+                                 mapper.MapSaga(saga => saga.OrderId)
+                                     .ToMessage<StartOrder>(message => message.OrderId);
+                             }
+                             public Task Handle(StartOrder message, IMessageHandlerContext context) => Task.CompletedTask;
+                         }
+                         public class OrderSagaData : ContainSagaData
+                         {
+                             public string OrderId { get; set; }
+                             public string LegacyOrderId { get; set; }
+                         }
+                         public record class StartOrder(string OrderId);
+                         """;
+
+            return SourceGeneratorTest.ForIncrementalGenerator<SagaMetadataGenerator>()
+                .WithSource(code);
+        }
+    }
 }

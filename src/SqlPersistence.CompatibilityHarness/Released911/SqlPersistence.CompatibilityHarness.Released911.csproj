@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <SqlPersistenceSource>9.1.1</SqlPersistenceSource>
+  </PropertyGroup>
+
+  <Import Project="..\CompatibilityHarness.props" />
+
+</Project>

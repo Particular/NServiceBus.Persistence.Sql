@@ -12,14 +12,22 @@ static class JsonPersistenceSerializer
     const int ChunkSize = 4096;
     const int MaxUtf8BytesPerChar = 3;
 
-    public static string Serialize<T>(T value, JsonTypeInfo<T> typeInfo)
+    public delegate T Utf8Parser<out T>(ReadOnlySpan<byte> utf8);
+
+    public static string Serialize<T>(T value, JsonTypeInfo<T> typeInfo) =>
+        Serialize((value, typeInfo), static (writer, state) => JsonSerializer.Serialize(writer, state.value, state.typeInfo), CreateWriterOptions(typeInfo.Options));
+
+    public static string Serialize(object value, JsonTypeInfo typeInfo) =>
+        Serialize((value, typeInfo), static (writer, state) => JsonSerializer.Serialize(writer, state.value, state.typeInfo), CreateWriterOptions(typeInfo.Options));
+
+    public static string Serialize<TState>(TState state, Action<Utf8JsonWriter, TState> write, JsonWriterOptions options)
     {
         var buffer = new PooledBufferWriter<byte>(ArrayPool<byte>.Shared);
         try
         {
-            using (var writer = new Utf8JsonWriter(buffer, CreateWriterOptions(typeInfo.Options)))
+            using (var writer = new Utf8JsonWriter(buffer, options))
             {
-                JsonSerializer.Serialize(writer, value, typeInfo);
+                write(writer, state);
             }
 
             return Encoding.UTF8.GetString(buffer.WrittenSpan);
@@ -36,12 +44,10 @@ static class JsonPersistenceSerializer
 
     public static T Deserialize<T>(TextReader reader, JsonTypeInfo<T> typeInfo)
     {
-        var chunk = ArrayPool<char>.Shared.Rent(ChunkSize);
         PooledBufferWriter<byte> utf8 = null;
         try
         {
-            utf8 = new PooledBufferWriter<byte>(ArrayPool<byte>.Shared);
-            Transcode(reader, chunk, utf8);
+            utf8 = ReadUtf8(reader);
 
             return JsonSerializer.Deserialize(utf8.WrittenSpan, typeInfo);
         }
@@ -52,6 +58,63 @@ static class JsonPersistenceSerializer
         finally
         {
             utf8?.Dispose();
+        }
+    }
+
+    public static object Deserialize(TextReader reader, JsonTypeInfo typeInfo)
+    {
+        PooledBufferWriter<byte> utf8 = null;
+        try
+        {
+            utf8 = ReadUtf8(reader);
+
+            return JsonSerializer.Deserialize(utf8.WrittenSpan, typeInfo);
+        }
+        catch (Exception exception)
+        {
+            throw new SerializationException(exception);
+        }
+        finally
+        {
+            utf8?.Dispose();
+        }
+    }
+
+    public static T Deserialize<T>(TextReader reader, Utf8Parser<T> parse)
+    {
+        PooledBufferWriter<byte> utf8 = null;
+        try
+        {
+            utf8 = ReadUtf8(reader);
+
+            return parse(utf8.WrittenSpan);
+        }
+        catch (Exception exception)
+        {
+            throw new SerializationException(exception);
+        }
+        finally
+        {
+            utf8?.Dispose();
+        }
+    }
+
+    static PooledBufferWriter<byte> ReadUtf8(TextReader reader)
+    {
+        var chunk = ArrayPool<char>.Shared.Rent(ChunkSize);
+        var utf8 = new PooledBufferWriter<byte>(ArrayPool<byte>.Shared);
+        try
+        {
+            Transcode(reader, chunk, utf8);
+            return utf8;
+        }
+        catch
+        {
+            utf8.Dispose();
+            throw;
+        }
+        finally
+        {
             ArrayPool<char>.Shared.Return(chunk, clearArray: true);
         }
     }

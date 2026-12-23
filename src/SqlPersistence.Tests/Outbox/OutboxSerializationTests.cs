@@ -63,7 +63,7 @@ public class OutboxSerializationTests
     public void VersionNineWritesAndNewReads(string caseName)
     {
         var operations = CaseData[caseName];
-        var json = Serializer.Serialize(operations);
+        var json = ReleasedNewtonsoftSerializer.Serialize(operations);
 
         var result = OutboxSerializer.Deserialize(new StringReader(json));
 
@@ -76,7 +76,7 @@ public class OutboxSerializationTests
         var operations = CaseData[caseName];
         var json = OutboxSerializer.Serialize(operations);
 
-        var result = Serializer.Deserialize<IEnumerable<SerializableOperation>>(new StringReader(json)).ToArray();
+        var result = ReleasedNewtonsoftSerializer.Deserialize<IEnumerable<SerializableOperation>>(new StringReader(json)).ToArray();
 
         AssertEqual(operations, result);
     }
@@ -166,8 +166,8 @@ public class OutboxSerializationTests
         };
         var operations = new[] { new TransportOperation("Id1", properties, new byte[] { 1 }, []) }.ToSerializable();
 
-        var readByNew = OutboxSerializer.Deserialize(new StringReader(Serializer.Serialize(operations))).FromSerializable();
-        var readByVersionNine = Serializer.Deserialize<IEnumerable<SerializableOperation>>(new StringReader(OutboxSerializer.Serialize(operations))).ToArray().FromSerializable();
+        var readByNew = OutboxSerializer.Deserialize(new StringReader(ReleasedNewtonsoftSerializer.Serialize(operations))).FromSerializable();
+        var readByVersionNine = ReleasedNewtonsoftSerializer.Deserialize<IEnumerable<SerializableOperation>>(new StringReader(OutboxSerializer.Serialize(operations))).ToArray().FromSerializable();
 
         foreach (var result in new[] { readByNew, readByVersionNine })
         {

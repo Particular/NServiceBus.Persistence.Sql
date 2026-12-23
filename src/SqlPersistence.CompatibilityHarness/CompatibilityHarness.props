@@ -1,0 +1,40 @@
+<Project>
+
+  <!-- SqlPersistenceSource is 'Project' for the repository project, or a released NServiceBus.Persistence.Sql package version. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>SqlPersistence.CompatibilityHarness</AssemblyName>
+    <RootNamespace>SqlPersistence.CompatibilityHarness</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <SqlPersistenceGenerateScripts>false</SqlPersistenceGenerateScripts>
+    <DefineConstants Condition="'$(SqlPersistenceSource)' == 'Project'">$(DefineConstants);SQL_PERSISTENCE_PROJECT</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)*.cs" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(SqlPersistenceSource)' == 'Project'">
+    <ProjectReference Include="$(MSBuildThisFileDirectory)..\SqlPersistence\SqlPersistence.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(SqlPersistenceSource)' != 'Project'">
+    <PackageReference Include="NServiceBus.Persistence.Sql" Version="$(SqlPersistenceSource)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="7.1.2" />
+    <PackageReference Include="MySql.Data" Version="26.10.0" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
+    <PackageReference Include="Npgsql" Version="10.0.4" />
+    <PackageReference Include="NServiceBus" Version="10.2.10" />
+    <PackageReference Include="Oracle.ManagedDataAccess.Core" Version="23.26.300" />
+  </ItemGroup>
+
+  <ItemGroup Label="Addressing-CVEs">
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="9.0.23" />
+  </ItemGroup>
+
+</Project>

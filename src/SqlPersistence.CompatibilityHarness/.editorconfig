@@ -1,0 +1,10 @@
+[*.cs]
+
+# Justification: Console harness without a synchronization context
+dotnet_diagnostic.CA2007.severity = none
+
+# Justification: The saga data types store the shapes under test, including members without a public setter
+dotnet_diagnostic.NSB0007.severity = none
+
+# Justification: All harness sagas share one handler through an intermediate base class
+dotnet_diagnostic.NSB0014.severity = none

@@ -26,6 +26,14 @@
         public string TableSuffix { get; }
 
         /// <summary>
+        /// The serializer that stores the data of new instances of this saga.
+        /// <see cref="SagaDataSerializer.Default"/> (the default) leaves the choice to the endpoint default in <see cref="SagaSettings"/>.
+        /// A per-saga setting in <see cref="SagaSettings"/> overrides this value.
+        /// Instances that already exist keep the serializer that wrote them.
+        /// </summary>
+        public SagaDataSerializer NewInstanceSerializer { get; set; }
+
+        /// <summary>
         /// Exposes extra configuration options for storing <see cref="Saga{TSagaData}"/>.
         /// </summary>
         /// <param name="correlationProperty">Identifies the Saga correlation property if it cannot be determined by inspecting the ConfigureHowToFindSaga method.</param>

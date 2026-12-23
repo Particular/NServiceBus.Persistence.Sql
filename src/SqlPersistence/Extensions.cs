@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Data;
 using System.Data.Common;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
@@ -114,10 +115,12 @@ static class Extensions
         return await reader.GetFieldValueAsync<Guid>(position, cancellationToken).ConfigureAwait(false);
     }
 
+    [UnconditionalSuppressMessage("Trimming", "IL2070",
+        Justification = "SagaMetadata.Create<TSaga, TSagaData> is the only way to build saga metadata and annotates TSagaData with PublicConstructors | PublicProperties, so public properties are preserved. Registration through CreateMany, AddSaga or Create<TSaga> invokes it by reflection under RequiresUnreferencedCode and gives no such guarantee. A property that trimming removed is not found and the exception below is thrown at startup.")]
     internal static Func<T, object> GetPropertyAccessor<T>(this Type sagaDataType, string propertyName)
     {
         var propertyInfo = sagaDataType.GetProperty(propertyName, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
-                           ?? throw new Exception($"Expected '{sagaDataType.FullName}' to contain a gettable property named '{propertyName}'.");
+                           ?? throw new Exception($"Expected '{sagaDataType.FullName}' to contain a gettable property named '{propertyName}'. In a trimmed or Native AOT application the transitional correlation property must be public.");
         return data => propertyInfo.GetValue(data);
     }
 

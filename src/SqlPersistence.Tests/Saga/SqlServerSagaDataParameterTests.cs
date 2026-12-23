@@ -15,14 +15,14 @@ public class SqlServerSagaDataParameterTests
 
         using (var command = new CommandWrapper(new SqlCommand(), dialect))
         {
-            dialect.BuildSagaData(command, sagaInfo, new TheSaga.SagaData { Payload = new string('x', 100_000) });
+            dialect.BuildSagaData(command, sagaInfo, new TheSaga.SagaData { Payload = new string('x', 100_000) }, SagaDataFormat.NewtonsoftJson);
         }
 
         var smallSaga = new TheSaga.SagaData { Payload = "small" };
         using (var command = new CommandWrapper(new SqlCommand(), dialect))
         {
             var parameter = new SqlParameter();
-            dialect.SetJsonParameterValue(parameter, dialect.BuildSagaData(command, sagaInfo, smallSaga));
+            dialect.SetJsonParameterValue(parameter, dialect.BuildSagaData(command, sagaInfo, smallSaga, SagaDataFormat.NewtonsoftJson));
 
             _ = parameter.DbType;
 

@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using NServiceBus;
 using NUnit.Framework;
 using Particular.Approvals;
@@ -45,6 +46,23 @@ public abstract class SagaCommandTests
     public void Update()
     {
         Approver.Verify(sqlDialect.BuildUpdateCommand("TransitionalName", "TheTableName"), scenario: GetType().Name);
+    }
+
+    [Test]
+    public void UpdateWithMetadata()
+    {
+        Approver.Verify(sqlDialect.BuildUpdateWithMetadataCommand("TransitionalName", "TheTableName"), scenario: GetType().Name);
+    }
+
+    [Test]
+    public void InitialConcurrencyMatchesSave()
+    {
+        var saveCommand = sqlDialect.BuildSaveCommand("CorrelationName", "TransitionalName", "TheTableName");
+
+        var literals = Regex.Matches(saveCommand, @"^\s+(\d+),?\r?$", RegexOptions.Multiline);
+
+        Assert.That(literals, Has.Count.EqualTo(1));
+        Assert.That(int.Parse(literals[0].Groups[1].Value), Is.EqualTo(SqlDialect.InitialConcurrency));
     }
 
     [TestFixture]

@@ -64,8 +64,9 @@ public class JsonArrayPoolTests
     {
         var value = new string('a', length - 2) + "\"\n";
 
-        var json = Serializer.Serialize(new Payload { Value = value });
-        var result = Serializer.Deserialize<Payload>(new StringReader(json));
+        var json = ReleasedNewtonsoftSerializer.Serialize(new Payload { Value = value });
+        using var reader = new JsonTextReader(new StringReader(json)) { ArrayPool = JsonArrayPool.Instance };
+        var result = Serializer.JsonSerializer.Deserialize<Payload>(reader);
 
         Assert.That(result.Value, Is.EqualTo(value));
     }

@@ -36,7 +36,8 @@ static class SqlSagaTypeDataReader
         {
             TableSuffix = attribute?.TableSuffix ?? metadata.SagaType.Name,
             CorrelationProperty = correlationProperty,
-            TransitionalCorrelationProperty = attribute?.TransitionalCorrelationProperty
+            TransitionalCorrelationProperty = attribute?.TransitionalCorrelationProperty,
+            NewInstanceSerializer = attribute?.NewInstanceSerializer ?? SagaDataSerializer.Default
         };
     }
 }

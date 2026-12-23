@@ -83,6 +83,11 @@
             return impl.BuildUpdateCommand(transitionalCorrelationProperty, tableName);
         }
 
+        internal override string BuildUpdateWithMetadataCommand(string transitionalCorrelationProperty, string tableName)
+        {
+            return impl.BuildUpdateWithMetadataCommand(transitionalCorrelationProperty, tableName);
+        }
+
         internal override string GetOutboxTableName(string tablePrefix)
         {
             return impl.GetOutboxTableName(tablePrefix);

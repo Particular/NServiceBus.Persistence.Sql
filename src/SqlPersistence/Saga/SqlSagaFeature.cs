@@ -1,5 +1,8 @@
 ﻿using System;
+using System.Diagnostics.CodeAnalysis;
+using System.IO;
 using System.Linq;
+using System.Text;
 using Microsoft.Extensions.DependencyInjection;
 using Newtonsoft.Json;
 using NServiceBus;
@@ -36,7 +39,8 @@ sealed class SqlSagaFeature : Feature
         var tablePrefix = settings.GetTablePrefix(settings.EndpointName());
         Func<string, string> nameFilter = SagaSettings.GetNameFilter(settings) ?? (sagaName => sagaName);
 
-        services.AddSingleton(BuildSagaInfoCache(sqlDialect, settings, tablePrefix, nameFilter));
+        var sagaInfoCache = BuildSagaInfoCache(sqlDialect, settings, tablePrefix, nameFilter);
+        services.AddSingleton(sagaInfoCache);
         services.AddSingleton<ISagaPersister>(provider => new SagaPersister(provider.GetRequiredService<SagaInfoCache>(), sqlDialect));
 
         var installerSettings = settings.GetOrDefault<InstallerSettings>();
@@ -46,17 +50,7 @@ sealed class SqlSagaFeature : Feature
             context.AddInstaller<SagaInstaller>();
         }
 
-        var customJsonSettings = SagaSettings.GetJsonSerializerSettings(settings);
-        var versionSpecificJsonSettings = SagaSettings.GetVersionSettings(settings);
-        var customSagaReader = SagaSettings.GetReaderCreator(settings);
-
-        settings.AddStartupDiagnosticsSection("NServiceBus.Persistence.Sql.Sagas", new
-        {
-            CustomJsonSettings = customJsonSettings != null,
-            VersionSpecificJsonSettings = versionSpecificJsonSettings != null,
-            CustomSagaWriter = SagaSettings.GetTextWriterCreator(settings) != null || SagaSettings.GetWriterCreator(settings) != null,
-            CustomSagaReader = customSagaReader != null
-        });
+        settings.AddStartupDiagnosticsSection(SagaDiagnostics.SectionName, SagaDiagnostics.Create(settings, sagaInfoCache, settings.Get<SagaMetadataCollection>()));
 
         if (settings.TryGet<ManifestOutput.PersistenceManifest>(out var manifest))
         {
@@ -95,32 +89,47 @@ sealed class SqlSagaFeature : Feature
             };
         }).ToArray();
 
-    static SagaInfoCache BuildSagaInfoCache(
+    internal static SagaInfoCache BuildSagaInfoCache(
         SqlDialect sqlDialect,
         IReadOnlySettings settings,
         string tablePrefix,
         Func<string, string> nameFilter)
     {
-        var jsonSerializerSettings = SagaSettings.GetJsonSerializerSettings(settings);
-        var jsonSerializer = BuildJsonSerializer(jsonSerializerSettings);
-        sqlDialect.ValidateJsonSettings(jsonSerializer);
-        var readerCreator = SagaSettings.GetReaderCreator(settings);
-        readerCreator ??= reader => new JsonTextReader(reader) { ArrayPool = JsonArrayPool.Instance };
-        var textWriterCreator = SagaSettings.GetTextWriterCreator(settings);
-        var stringBuilderWriterCreator = textWriterCreator is null ? SagaSettings.GetWriterCreator(settings) : null;
-        var versionDeserializeBuilder = SagaSettings.GetVersionSettings(settings);
+        JsonSerializer jsonSerializer = null;
+        Func<TextReader, JsonReader> readerCreator = null;
+        Func<TextWriter, JsonWriter> writerCreator = null;
+        Func<StringBuilder, JsonWriter> stringBuilderWriterCreator = null;
+        RetrieveVersionSpecificJsonSettings versionDeserializeBuilder = null;
+        if (SagaSerializationSwitches.NewtonsoftJsonSupported)
+        {
+            var jsonSerializerSettings = SagaSettings.GetJsonSerializerSettings(settings);
+            jsonSerializer = BuildJsonSerializer(jsonSerializerSettings);
+            sqlDialect.ValidateJsonSettings(jsonSerializer);
+            readerCreator = SagaSettings.GetReaderCreator(settings);
+            readerCreator ??= reader => new JsonTextReader(reader) { ArrayPool = JsonArrayPool.Instance };
+            var textWriterCreator = SagaSettings.GetTextWriterCreator(settings);
+            stringBuilderWriterCreator = textWriterCreator is null ? SagaSettings.GetWriterCreator(settings) : null;
+            writerCreator = textWriterCreator ?? (writer => new JsonTextWriter(writer));
+            versionDeserializeBuilder = SagaSettings.GetVersionSettings(settings);
+        }
         return new SagaInfoCache(
             versionSpecificSettings: versionDeserializeBuilder,
             jsonSerializer: jsonSerializer,
             readerCreator: readerCreator,
-            writerCreator: textWriterCreator ?? (writer => new JsonTextWriter(writer)),
+            writerCreator: writerCreator,
             tablePrefix: tablePrefix,
             sqlDialect: sqlDialect,
             metadataCollection: settings.Get<SagaMetadataCollection>(),
             name => nameFilter(name),
-            stringBuilderWriterCreator);
+            stringBuilderWriterCreator,
+            SagaSerializationSettings.Create(
+                SagaSettings.GetSystemTextJsonOptions(settings),
+                SagaSettings.GetNewInstanceSerializer(settings),
+                SagaSettings.GetNewInstanceSerializerPerSaga(settings)));
     }
 
+    [RequiresUnreferencedCode(NewtonsoftSagaDataSerializer.RequiresUnreferencedCodeMessage)]
+    [RequiresDynamicCode(NewtonsoftSagaDataSerializer.RequiresDynamicCodeMessage)]
     static JsonSerializer BuildJsonSerializer(JsonSerializerSettings jsonSerializerSettings)
     {
         if (jsonSerializerSettings == null)

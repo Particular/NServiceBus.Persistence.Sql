@@ -1,5 +1,4 @@
-﻿using System.Collections.Generic;
-using System.Threading;
+﻿using System.Threading;
 using System.Threading.Tasks;
 using NServiceBus;
 using NServiceBus.Extensibility;
@@ -23,17 +22,11 @@ partial class SagaPersister
             command.Transaction = sqlSession.Transaction;
             command.CommandText = sagaInfo.SaveCommand;
             command.AddParameter("Id", sagaData.Id);
-            var metadata = new Dictionary<string, string>();
-            if (sagaData.OriginalMessageId != null)
-            {
-                metadata.Add("OriginalMessageId", sagaData.OriginalMessageId);
-            }
-            if (sagaData.Originator != null)
-            {
-                metadata.Add("Originator", sagaData.Originator);
-            }
-            command.AddParameter("Metadata", Serializer.Serialize(metadata));
-            command.AddJsonParameter("Data", sqlDialect.BuildSagaData(command, sagaInfo, sagaData));
+            var format = sagaInfo.NewInstanceFormat;
+            var dataFormatMarker = format == SagaDataFormat.SystemTextJson ? SagaDataFormatMarker.Create(format, SqlDialect.InitialConcurrency) : null;
+            var metadata = new StoredSagaMetadata(sagaData.Originator, sagaData.OriginalMessageId, dataFormatMarker);
+            command.AddParameter("Metadata", metadata.Serialize());
+            command.AddJsonParameter("Data", sqlDialect.BuildSagaData(command, sagaInfo, sagaData, format));
             command.AddParameter("PersistenceVersion", StaticVersions.PersistenceVersion);
             command.AddParameter("SagaTypeVersion", sagaInfo.CurrentVersion);
             if (correlationId != null)
