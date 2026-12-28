@@ -74,7 +74,8 @@ var postgresCluster = new DatabaseCluster(stack, "PostgreSqlCluster", new Databa
     DeletionProtection = false,
     Engine = DatabaseClusterEngine.AuroraPostgres(new AuroraPostgresClusterEngineProps
     {
-        Version = AuroraPostgresEngineVersion.VER_17_4
+        // Long-term support (LTS) version. AWS stops offering the other versions sooner, and then the deploy fails.
+        Version = AuroraPostgresEngineVersion.VER_17_7
     }),
     Credentials = Credentials.FromGeneratedSecret("aurora_postgres", new CredentialsBaseOptions { SecretName = $"aurora_postgres_secrets-{stackIdSuffix}" }),
     Vpc = vpc,
