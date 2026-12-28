@@ -53,7 +53,8 @@ var mysqlCluster = new DatabaseCluster(stack, "MySqlCluster", new DatabaseCluste
     DeletionProtection = false,
     Engine = DatabaseClusterEngine.AuroraMysql(new AuroraMysqlClusterEngineProps
     {
-        Version = AuroraMysqlEngineVersion.VER_3_09_0
+        // Long-term support (LTS) version. AWS stops offering the other versions sooner, and then the deploy fails.
+        Version = AuroraMysqlEngineVersion.VER_3_10_4
     }),
     Credentials = Credentials.FromGeneratedSecret("aurora_mysql", new CredentialsBaseOptions { SecretName = $"aurora_mysql_secrets-{stackIdSuffix}" }),
     Vpc = vpc,
