@@ -6,7 +6,7 @@ The Aurora tests run the persistence test suites against Amazon Aurora MySQL and
 
 The [Aurora tests workflow](../.github/workflows/aurora.yml) runs:
 
-- on every pushed version tag
+- as part of the release workflow, on every pushed version tag; the release can't be deployed to production until the tests pass
 - every Sunday at 22:00 UTC, on `master`
 - on manual dispatch, on any branch
 
