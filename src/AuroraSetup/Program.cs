@@ -53,7 +53,8 @@ var mysqlCluster = new DatabaseCluster(stack, "MySqlCluster", new DatabaseCluste
     DeletionProtection = false,
     Engine = DatabaseClusterEngine.AuroraMysql(new AuroraMysqlClusterEngineProps
     {
-        Version = AuroraMysqlEngineVersion.VER_3_09_0
+        // Long-term support (LTS) version.
+        Version = AuroraMysqlEngineVersion.VER_3_10_4
     }),
     Credentials = Credentials.FromGeneratedSecret("aurora_mysql", new CredentialsBaseOptions { SecretName = $"aurora_mysql_secrets-{stackIdSuffix}" }),
     Vpc = vpc,
@@ -73,7 +74,8 @@ var postgresCluster = new DatabaseCluster(stack, "PostgreSqlCluster", new Databa
     DeletionProtection = false,
     Engine = DatabaseClusterEngine.AuroraPostgres(new AuroraPostgresClusterEngineProps
     {
-        Version = AuroraPostgresEngineVersion.VER_17_4
+        // Long-term support (LTS) version.
+        Version = AuroraPostgresEngineVersion.VER_17_7
     }),
     Credentials = Credentials.FromGeneratedSecret("aurora_postgres", new CredentialsBaseOptions { SecretName = $"aurora_postgres_secrets-{stackIdSuffix}" }),
     Vpc = vpc,
