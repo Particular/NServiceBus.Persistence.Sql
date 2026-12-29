@@ -53,7 +53,7 @@ var mysqlCluster = new DatabaseCluster(stack, "MySqlCluster", new DatabaseCluste
     DeletionProtection = false,
     Engine = DatabaseClusterEngine.AuroraMysql(new AuroraMysqlClusterEngineProps
     {
-        // Long-term support (LTS) version. AWS stops offering the other versions sooner, and then the deploy fails.
+        // Long-term support (LTS) version.
         Version = AuroraMysqlEngineVersion.VER_3_10_4
     }),
     Credentials = Credentials.FromGeneratedSecret("aurora_mysql", new CredentialsBaseOptions { SecretName = $"aurora_mysql_secrets-{stackIdSuffix}" }),
@@ -74,7 +74,7 @@ var postgresCluster = new DatabaseCluster(stack, "PostgreSqlCluster", new Databa
     DeletionProtection = false,
     Engine = DatabaseClusterEngine.AuroraPostgres(new AuroraPostgresClusterEngineProps
     {
-        // Long-term support (LTS) version. AWS stops offering the other versions sooner, and then the deploy fails.
+        // Long-term support (LTS) version.
         Version = AuroraPostgresEngineVersion.VER_17_7
     }),
     Credentials = Credentials.FromGeneratedSecret("aurora_postgres", new CredentialsBaseOptions { SecretName = $"aurora_postgres_secrets-{stackIdSuffix}" }),
