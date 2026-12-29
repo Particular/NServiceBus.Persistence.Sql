@@ -1,9 +1,6 @@
 name: Aurora tests
 on:
-  push:
-    tags:
-      - '[0-9]+.[0-9]+.[0-9]+'
-      - '[0-9]+.[0-9]+.[0-9]+-*'
+  workflow_call:
   schedule:
     - cron: 0 22 * * 0 # run workflow every sunday
   workflow_dispatch:

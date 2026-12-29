@@ -8,6 +8,11 @@ jobs:
   build-artifacts:
     uses: ./.github/workflows/release-build-artifacts.yml
     secrets: inherit
+  aurora-tests:
+    permissions:
+      id-token: write # Required by the Aurora workflow to sign in to AWS
+    uses: ./.github/workflows/aurora.yml
+    secrets: inherit
   stage-artifacts:
     needs: build-artifacts
     permissions:
