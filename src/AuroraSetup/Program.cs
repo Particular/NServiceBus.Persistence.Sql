@@ -6,7 +6,10 @@ using InstanceType = Amazon.CDK.AWS.EC2.InstanceType;
 
 var app = new App();
 
-var stack = new AuroraTestInfrastructure(app, "AuroraTestInfrastructure", new StackProps
+var stackName = app.Node.TryGetContext("stackName") as string;
+ArgumentException.ThrowIfNullOrEmpty(stackName, nameof(stackName));
+
+var stack = new AuroraTestInfrastructure(app, stackName, new StackProps
 {
     // For more information, see https://docs.aws.amazon.com/cdk/latest/guide/environments.html
     Env = new Amazon.CDK.Environment
@@ -21,14 +24,19 @@ var stack = new AuroraTestInfrastructure(app, "AuroraTestInfrastructure", new St
     })
 });
 
+// The aurora-ci CloudFormation execution role can create secrets only with names that match "aurora_*",
+// and the CI role can read only secrets whose names match "aurora_mysql_secrets-*" or "aurora_postgres_secrets-*".
+// The first segment of the stack ID's UUID makes the names unique per stack, so a secret left by an earlier stack does not block a deploy.
+var stackIdSuffix = Fn.Select(0, Fn.Split("-", Fn.Select(2, Fn.Split("/", stack.StackId))));
+
 var vpc = new Vpc(stack, "VPC",
     new VpcProps
     {
         NatGateways = 0,
-        SubnetConfiguration = new[]
-        {
+        SubnetConfiguration =
+        [
             new SubnetConfiguration() { Name = "AuroraTestClusterSubnet", SubnetType = SubnetType.PUBLIC }
-        }
+        ]
     });
 
 var securityGroup = new SecurityGroup(stack, "SecurityGroup", new SecurityGroupProps()
@@ -45,9 +53,10 @@ var mysqlCluster = new DatabaseCluster(stack, "MySqlCluster", new DatabaseCluste
     DeletionProtection = false,
     Engine = DatabaseClusterEngine.AuroraMysql(new AuroraMysqlClusterEngineProps
     {
-        Version = AuroraMysqlEngineVersion.VER_3_04_0
+        // Long-term support (LTS) version.
+        Version = AuroraMysqlEngineVersion.VER_3_10_4
     }),
-    Credentials = Credentials.FromGeneratedSecret("aurora_mysql", new CredentialsBaseOptions { SecretName = "aurora_mysql_secrets" }),
+    Credentials = Credentials.FromGeneratedSecret("aurora_mysql", new CredentialsBaseOptions { SecretName = $"aurora_mysql_secrets-{stackIdSuffix}" }),
     Vpc = vpc,
     StorageType = DBClusterStorageType.AURORA,
     Writer = ClusterInstance.Provisioned("Writer", new ProvisionedClusterInstanceProps
@@ -56,10 +65,7 @@ var mysqlCluster = new DatabaseCluster(stack, "MySqlCluster", new DatabaseCluste
         PubliclyAccessible = true
     }),
     VpcSubnets = new SubnetSelection { SubnetType = SubnetType.PUBLIC },
-    SecurityGroups = new[]
-    {
-        securityGroup
-    },
+    SecurityGroups = [securityGroup],
     RemovalPolicy = RemovalPolicy.DESTROY
 });
 
@@ -68,9 +74,10 @@ var postgresCluster = new DatabaseCluster(stack, "PostgreSqlCluster", new Databa
     DeletionProtection = false,
     Engine = DatabaseClusterEngine.AuroraPostgres(new AuroraPostgresClusterEngineProps
     {
-        Version = AuroraPostgresEngineVersion.VER_15_10
+        // Long-term support (LTS) version.
+        Version = AuroraPostgresEngineVersion.VER_17_7
     }),
-    Credentials = Credentials.FromGeneratedSecret("aurora_postgres", new CredentialsBaseOptions { SecretName = "aurora_postgres_secrets" }),
+    Credentials = Credentials.FromGeneratedSecret("aurora_postgres", new CredentialsBaseOptions { SecretName = $"aurora_postgres_secrets-{stackIdSuffix}" }),
     Vpc = vpc,
     StorageType = DBClusterStorageType.AURORA_IOPT1, // is IO optimized better for tests?
     Writer = ClusterInstance.Provisioned("Writer", new ProvisionedClusterInstanceProps
@@ -79,14 +86,11 @@ var postgresCluster = new DatabaseCluster(stack, "PostgreSqlCluster", new Databa
         PubliclyAccessible = true,
     }),
     VpcSubnets = new SubnetSelection { SubnetType = SubnetType.PUBLIC },
-    SecurityGroups = new[]
-    {
-        securityGroup
-    },
+    SecurityGroups = [securityGroup],
     RemovalPolicy = RemovalPolicy.DESTROY
 });
 
-_ = new CfnOutput(stack, "postgres_secrets", new CfnOutputProps { Value = postgresCluster.Secret!.SecretName });
-_ = new CfnOutput(stack, "mysql_secrets", new CfnOutputProps { Value = mysqlCluster.Secret!.SecretName });
+_ = new CfnOutput(stack, "PostgreSqlSecretArn", new CfnOutputProps { Value = postgresCluster.Secret!.SecretArn });
+_ = new CfnOutput(stack, "MySqlSecretArn", new CfnOutputProps { Value = mysqlCluster.Secret!.SecretArn });
 
 app.Synth();
