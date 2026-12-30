@@ -29,4 +29,11 @@
     <Compile Remove="$(PkgNServiceBus_AcceptanceTests_Sources)\**\Sagas\When_sagas_cant_be_found.cs" />
   </ItemGroup>
 
+  <!-- Excluded for Aurora only. These tests must finish in 10 seconds, and the latency to the Aurora clusters makes them time out.
+       They can be added back with NServiceBus 10.3.0, which removes that limit: https://github.com/Particular/NServiceBus/pull/8096 -->
+  <ItemGroup Condition="'$(PkgNServiceBus_AcceptanceTests_Sources)' != ''">
+    <Compile Remove="$(PkgNServiceBus_AcceptanceTests_Sources)\**\Outbox\When_publishing_with_outbox.cs" Condition="'$(RUNNING_ON_AURORA)' == 'true'" />
+    <Compile Remove="$(PkgNServiceBus_AcceptanceTests_Sources)\**\Routing\When_publishing.cs" Condition="'$(RUNNING_ON_AURORA)' == 'true'" />
+  </ItemGroup>
+
 </Project>
