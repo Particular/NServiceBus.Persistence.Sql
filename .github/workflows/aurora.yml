@@ -8,6 +8,7 @@ env:
   DOTNET_NOLOGO: true
   AURORA_STACK_NAME: AuroraTestInfrastructure
   AWS_REGION: us-east-2
+  RUNNING_ON_AURORA: true # Excludes the tests that are too slow on Aurora
 permissions:
   id-token: write # This is required for requesting the JWT
 defaults:
