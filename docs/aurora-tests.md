@@ -12,6 +12,12 @@ The [Aurora tests workflow](../.github/workflows/aurora.yml) runs:
 
 The `aurora_tests` concurrency group allows only one run of the workflow at a time, because all runs deploy the same stack.
 
+## Excluded tests
+
+The workflow sets `RUNNING_ON_AURORA`, which excludes `When_publishing` and `When_publishing_with_outbox` from the MySQL and PostgreSQL acceptance tests. These tests must finish in 10 seconds, and the latency to the Aurora clusters makes them time out. The CI workflow still runs them.
+
+They can be added back with NServiceBus 10.3.0, which [removes that limit](https://github.com/Particular/NServiceBus/pull/8096).
+
 ## How a run works
 
 1. The workflow signs in to AWS with the role in the `AURORA_CI_ROLE` secret, using GitHub OIDC.
